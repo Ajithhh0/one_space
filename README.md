@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# One Space
 
-## Getting Started
+Notes, to-dos and expenses in one place — synced securely across every device
+you sign into. Open source, self-hostable, and built with Next.js.
 
-First, run the development server:
+## Features
+
+- **Notes** — markdown content, color tags, pinning, search
+- **To-dos** — priorities, due dates, active/completed filters
+- **Expenses** — categorized spending with a live breakdown chart
+- **Auth** — email/password (bcrypt-hashed, email-verified) or Google/GitHub OAuth, via [Auth.js](https://authjs.dev)
+- **Sync** — everything lives in your own Postgres database, so any device you log into sees the same data
+- Modern, responsive UI (Tailwind CSS + shadcn/ui) with light/dark mode and PWA installability
+
+## Tech stack
+
+Next.js 16 (App Router, Server Actions) · TypeScript · Prisma + PostgreSQL ·
+Auth.js v5 · Tailwind CSS v4 + shadcn/ui · Zod · React Hook Form
+
+## Getting started
+
+### 1. Prerequisites
+
+- Node.js 20+
+- A PostgreSQL database — a local instance, [Neon](https://neon.tech), [Supabase](https://supabase.com), [Railway](https://railway.app), or `docker run -e POSTGRES_PASSWORD=... -p 5432:5432 postgres:16-alpine`
+
+### 2. Install and configure
+
+```bash
+npm install
+cp .env.example .env
+```
+
+Fill in `.env`:
+
+- `DATABASE_URL` — your Postgres connection string
+- `DIRECT_URL` — only needed if your host pools connections (see box below); otherwise leave unset
+- `AUTH_SECRET` — generate with `npx auth secret`
+- `APP_URL` — `http://localhost:3000` in development
+- OAuth (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) and SMTP vars are optional — leave them blank and the app falls back to logging verification/reset emails to the console instead of sending them, and hides OAuth buttons that aren't configured.
+
+> **Using Neon (or another pooled Postgres provider)?** Its default
+> connection string points at a pooler (hostname contains `-pooler`), which
+> can't hold the advisory lock `prisma migrate` needs and will fail with a
+> `P1002` timeout. Set `DATABASE_URL` to the pooled string (best for the
+> running app) and `DIRECT_URL` to the same provider's direct/unpooled
+> string (used only for migrations) — in Neon's dashboard this is
+> **Connection Details** with "Pooled connection" toggled off.
+
+### 3. Set up the database
+
+```bash
+npx prisma migrate deploy   # applies the committed migrations
+npx prisma generate         # regenerates the client (also runs on postinstall)
+```
+
+For local schema changes during development, use `npx prisma migrate dev` instead.
+
+### 4. Run it
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploying
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app has no Vercel-specific code, so it runs anywhere Next.js does. A
+common path:
 
-## Learn More
+1. Push a managed Postgres database (Neon, Supabase, Railway, ...) and copy its connection string into `DATABASE_URL`.
+2. Deploy to [Vercel](https://vercel.com/new) (or any Node host), setting the same environment variables from `.env.example`.
+3. Run `npx prisma migrate deploy` against the production database (e.g. as a build step or one-off command).
+4. Register OAuth apps for Google/GitHub if you want those sign-in options, with redirect URI `{APP_URL}/api/auth/callback/{provider}`.
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/
+  app/                 routes: marketing page, auth pages, dashboard
+  auth.ts              Auth.js config (providers, callbacks)
+  auth.config.ts        edge-safe subset used by the proxy/middleware
+  proxy.ts              route protection for /dashboard
+  actions/              Server Actions (notes, todos, expenses, auth, profile)
+  components/            UI components, grouped by feature
+  lib/                   Prisma client, validation schemas, mailer, rate limiter
+prisma/schema.prisma      data model
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Security notes
 
-## Deploy on Vercel
+- Passwords are hashed with bcrypt; sessions use signed, httpOnly JWT cookies.
+- Credentials sign-in requires a verified email; password reset tokens are single-use and expire after an hour.
+- Auth-sensitive Server Actions are rate-limited per IP/email via a small in-memory limiter (`src/lib/rate-limit.ts`). This is per-instance — if you deploy multiple instances behind a load balancer, swap it for a shared store (e.g. Upstash Redis) to keep limits accurate across instances.
+- The `prisma` CLI currently pulls in transitive dev dependencies (`mysql2`, `deepmerge-ts`) with known advisories, used only by Prisma's multi-database tooling and not exercised by this Postgres-only app or shipped in the runtime client. Track `npm audit` for when a patched release lands.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## License
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT — see [LICENSE](LICENSE).
