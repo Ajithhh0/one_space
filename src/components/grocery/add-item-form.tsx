@@ -7,8 +7,15 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { addGroceryItem } from "@/actions/grocery";
+import type { GroceryItem } from "@/components/grocery/grocery-item-row";
 
-export function AddItemForm({ listId }: { listId: string }) {
+export function AddItemForm({
+  listId,
+  onAdded,
+}: {
+  listId: string;
+  onAdded: (item: GroceryItem) => void;
+}) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [pending, setPending] = useState(false);
@@ -20,7 +27,8 @@ export function AddItemForm({ listId }: { listId: string }) {
 
     setPending(true);
     try {
-      await addGroceryItem(listId, { name: trimmed, quantity: quantity.trim() || null });
+      const item = await addGroceryItem(listId, { name: trimmed, quantity: quantity.trim() || null });
+      onAdded(item);
       setName("");
       setQuantity("");
     } catch {

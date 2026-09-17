@@ -15,7 +15,15 @@ export type GroceryItem = {
   checked: boolean;
 };
 
-export function GroceryItemRow({ item }: { item: GroceryItem }) {
+export function GroceryItemRow({
+  item,
+  onToggled,
+  onDeleted,
+}: {
+  item: GroceryItem;
+  onToggled: (id: string, checked: boolean) => void;
+  onDeleted: (id: string) => void;
+}) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -32,6 +40,7 @@ export function GroceryItemRow({ item }: { item: GroceryItem }) {
         onCheckedChange={(checked) =>
           startTransition(async () => {
             await toggleGroceryItem(item.id, checked === true);
+            onToggled(item.id, checked === true);
           })
         }
         aria-label="Toggle item"
@@ -50,7 +59,12 @@ export function GroceryItemRow({ item }: { item: GroceryItem }) {
       <button
         type="button"
         aria-label="Delete item"
-        onClick={() => startTransition(() => deleteGroceryItem(item.id))}
+        onClick={() =>
+          startTransition(async () => {
+            await deleteGroceryItem(item.id);
+            onDeleted(item.id);
+          })
+        }
         className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100"
       >
         <X className="size-3.5" />

@@ -9,15 +9,20 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
+import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
 import { deleteExpense } from "@/actions/expenses";
 import type { ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
+import { paymentMethodLabels } from "@/lib/validations/expense";
+import { cn } from "@/lib/utils";
 
 export function ExpenseRow({
   expense,
   onEdit,
+  onDeleted,
 }: {
   expense: ExpenseDialogExpense;
   onEdit: (expense: ExpenseDialogExpense) => void;
+  onDeleted: (id: string) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -34,16 +39,34 @@ export function ExpenseRow({
         <span className="text-sm text-foreground">{format(expense.date, "d")}</span>
       </div>
 
+      <span
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+        title={paymentMethodLabels[expense.paymentMethod]}
+      >
+        <PaymentMethodIcon method={expense.paymentMethod} className="size-4" />
+      </span>
+
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <Badge variant="secondary">{expense.category}</Badge>
+          {expense.type === "INCOME" && (
+            <Badge className="border-transparent bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              Income
+            </Badge>
+          )}
         </div>
         {expense.note && (
           <p className="mt-1 truncate text-sm text-muted-foreground">{expense.note}</p>
         )}
       </div>
 
-      <div className="text-right font-semibold">
+      <div
+        className={cn(
+          "text-right font-semibold",
+          expense.type === "INCOME" && "text-emerald-600 dark:text-emerald-400",
+        )}
+      >
+        {expense.type === "INCOME" ? "+" : "-"}
         {expense.currency} {expense.amount.toFixed(2)}
       </div>
 
@@ -64,10 +87,11 @@ export function ExpenseRow({
       <ConfirmDeleteDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Delete this expense?"
+        title={expense.type === "INCOME" ? "Delete this income?" : "Delete this expense?"}
         onConfirm={async () => {
           await deleteExpense(expense.id);
-          toast.success("Expense deleted");
+          toast.success(expense.type === "INCOME" ? "Income deleted" : "Expense deleted");
+          onDeleted(expense.id);
         }}
       />
     </motion.div>

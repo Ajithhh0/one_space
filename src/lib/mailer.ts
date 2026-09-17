@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 
 const smtpHost = process.env.SMTP_HOST;
 const from = process.env.EMAIL_FROM || "One Space <onboarding@example.com>";
+const APP_URL = process.env.APP_URL || "http://localhost:3000";
 
 const transporter = smtpHost
   ? nodemailer.createTransport({
@@ -48,7 +49,8 @@ function emailShell(heading: string, bodyHtml: string) {
           <table width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;">
             <tr>
               <td style="background:linear-gradient(135deg,#7c3aed,#ec4899);padding:28px 32px;">
-                <span style="color:#fff;font-size:20px;font-weight:700;">One Space</span>
+                <img src="${APP_URL}/one_space_logo.png" width="28" height="28" alt="" style="vertical-align:middle;border-radius:8px;margin-right:10px;" />
+                <span style="color:#fff;font-size:20px;font-weight:700;vertical-align:middle;">One Space</span>
               </td>
             </tr>
             <tr>

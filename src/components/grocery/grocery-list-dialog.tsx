@@ -22,10 +22,10 @@ export type GroceryListDialogList = { id: string; name: string };
 
 function GroceryListForm({
   list,
-  onDone,
+  onSaved,
 }: {
   list: GroceryListDialogList | null;
-  onDone: () => void;
+  onSaved: (list: GroceryListDialogList) => void;
 }) {
   const {
     register,
@@ -39,13 +39,14 @@ function GroceryListForm({
   async function onSubmit(data: GroceryListInput) {
     try {
       if (list) {
-        await renameGroceryList(list.id, data.name);
+        const saved = await renameGroceryList(list.id, data.name);
         toast.success("List renamed");
+        onSaved(saved);
       } else {
-        await createGroceryList(data.name);
+        const saved = await createGroceryList(data.name);
         toast.success("List created");
+        onSaved(saved);
       }
-      onDone();
     } catch {
       toast.error("Something went wrong. Please try again.");
     }
@@ -79,10 +80,12 @@ export function GroceryListDialog({
   open,
   onOpenChange,
   list,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   list: GroceryListDialogList | null;
+  onSaved: (list: GroceryListDialogList) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,7 +98,10 @@ export function GroceryListDialog({
           <GroceryListForm
             key={list?.id ?? "new"}
             list={list}
-            onDone={() => onOpenChange(false)}
+            onSaved={(saved) => {
+              onSaved(saved);
+              onOpenChange(false);
+            }}
           />
         )}
       </DialogContent>

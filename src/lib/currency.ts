@@ -3,6 +3,7 @@ export const CURRENCIES = [
   { code: "USD", label: "US Dollar" },
   { code: "EUR", label: "Euro" },
   { code: "GBP", label: "British Pound" },
+  { code: "QAR", label: "Qatari Riyals" },
   { code: "INR", label: "Indian Rupee" },
   { code: "JPY", label: "Japanese Yen" },
   { code: "CNY", label: "Chinese Yuan" },
@@ -58,6 +59,7 @@ export function isSupportedCurrency(code: string): code is CurrencyCode {
 const COUNTRY_TO_CURRENCY: Record<string, CurrencyCode> = {
   US: "USD",
   GB: "GBP",
+  QA: "QAR",
   IN: "INR",
   JP: "JPY",
   CN: "CNY",

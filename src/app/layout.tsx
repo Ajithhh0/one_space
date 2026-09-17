@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     "One Space keeps your notes, to-dos and expenses together, synced securely across every device.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon.svg",
+    icon: "/one_space_logo.png",
   },
 };
 

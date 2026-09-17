@@ -2,17 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
 import { GroceryItemRow, type GroceryItem } from "@/components/grocery/grocery-item-row";
@@ -22,13 +15,16 @@ import type { GroceryListDialogList } from "@/components/grocery/grocery-list-di
 
 export function GroceryListCard({
   list,
-  items,
+  items: initialItems,
   onRename,
+  onDeleted,
 }: {
   list: GroceryListDialogList;
   items: GroceryItem[];
   onRename: (list: GroceryListDialogList) => void;
+  onDeleted: (id: string) => void;
 }) {
+  const [items, setItems] = useState(initialItems);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const sorted = useMemo(
@@ -39,36 +35,44 @@ export function GroceryListCard({
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="text-base">{list.name}</CardTitle>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="List options" />}
-          >
-            <MoreHorizontal className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onRename(list)}>
-              <Pencil className="size-4" />
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={checkedCount === 0}
+        <div className="flex items-center gap-1">
+          {checkedCount > 0 && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Clear ${checkedCount} checked item${checkedCount === 1 ? "" : "s"}`}
+              title="Clear checked items"
               onClick={async () => {
                 await clearCheckedItems(list.id);
                 toast.success("Checked items cleared");
+                setItems((prev) => prev.filter((i) => !i.checked));
               }}
             >
               <X className="size-4" />
-              Clear checked ({checkedCount})
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
-              <Trash2 className="size-4" />
-              Delete list
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Rename list"
+            title="Rename list"
+            onClick={() => onRename(list)}
+          >
+            <Pencil className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete list"
+            title="Delete list"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setConfirmOpen(true)}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {sorted.length === 0 ? (
@@ -77,12 +81,22 @@ export function GroceryListCard({
           <div className="divide-y divide-border/60">
             <AnimatePresence initial={false} mode="popLayout">
               {sorted.map((item) => (
-                <GroceryItemRow key={item.id} item={item} />
+                <GroceryItemRow
+                  key={item.id}
+                  item={item}
+                  onToggled={(id, checked) =>
+                    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, checked } : i)))
+                  }
+                  onDeleted={(id) => setItems((prev) => prev.filter((i) => i.id !== id))}
+                />
               ))}
             </AnimatePresence>
           </div>
         )}
-        <AddItemForm listId={list.id} />
+        <AddItemForm
+          listId={list.id}
+          onAdded={(item) => setItems((prev) => [...prev, item])}
+        />
       </CardContent>
 
       <ConfirmDeleteDialog
@@ -93,6 +107,7 @@ export function GroceryListCard({
         onConfirm={async () => {
           await deleteGroceryList(list.id);
           toast.success("List deleted");
+          onDeleted(list.id);
         }}
       />
     </Card>

@@ -13,9 +13,22 @@ import type { GroceryItem } from "@/components/grocery/grocery-item-row";
 
 type ListWithItems = GroceryListDialogList & { items: GroceryItem[] };
 
-export function GroceryView({ lists }: { lists: ListWithItems[] }) {
+export function GroceryView({ lists: initialLists }: { lists: ListWithItems[] }) {
+  const [lists, setLists] = useState(initialLists);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<GroceryListDialogList | null>(null);
+
+  function handleSaved(saved: GroceryListDialogList) {
+    setLists((prev) => {
+      const exists = prev.some((l) => l.id === saved.id);
+      if (exists) return prev.map((l) => (l.id === saved.id ? { ...l, ...saved } : l));
+      return [...prev, { ...saved, items: [] }];
+    });
+  }
+
+  function handleDeleted(id: string) {
+    setLists((prev) => prev.filter((l) => l.id !== id));
+  }
 
   return (
     <div className="space-y-6">
@@ -55,12 +68,18 @@ export function GroceryView({ lists }: { lists: ListWithItems[] }) {
                 setEditing(l);
                 setDialogOpen(true);
               }}
+              onDeleted={handleDeleted}
             />
           ))}
         </div>
       )}
 
-      <GroceryListDialog open={dialogOpen} onOpenChange={setDialogOpen} list={editing} />
+      <GroceryListDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        list={editing}
+        onSaved={handleSaved}
+      />
     </div>
   );
 }

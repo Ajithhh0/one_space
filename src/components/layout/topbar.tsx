@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles } from "lucide-react";
+import { Menu } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { isNavItemActive, navItems } from "@/lib/nav";
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
+import { Logo } from "@/components/layout/logo";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 
 export function Topbar({
   user,
@@ -32,19 +34,12 @@ export function Topbar({
           <Menu className="size-5" />
         </SheetTrigger>
         <SheetContent side="left" className="w-72 p-0">
-          <SheetTitle className="flex h-16 items-center px-6 text-left font-semibold">
-            <Link
-              href="/dashboard"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2"
-            >
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Sparkles className="size-4" />
-              </span>
-              One Space
+          <SheetTitle className="flex h-16 items-center px-6 text-left">
+            <Link href="/dashboard" onClick={() => setOpen(false)}>
+              <Logo />
             </Link>
           </SheetTitle>
-          <nav className="space-y-1 px-3 py-2">
+          <nav className="flex-1 space-y-1 px-3 py-2">
             {navItems.map((item) => {
               const active = isNavItemActive(item.href, item.exact, pathname);
               return (
@@ -65,6 +60,13 @@ export function Topbar({
               );
             })}
           </nav>
+
+          <div className="border-t border-border p-3">
+            <SignOutButton
+              variant="ghost"
+              className="w-full justify-start gap-3 px-3 text-muted-foreground hover:text-foreground"
+            />
+          </div>
         </SheetContent>
       </Sheet>
 

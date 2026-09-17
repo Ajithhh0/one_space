@@ -12,7 +12,7 @@ export async function createExpense(input: ExpenseInput) {
 
   const expense = await prisma.expense.create({ data: { ...data, userId } });
   revalidatePath("/dashboard/expenses");
-  return { id: expense.id };
+  return { ...expense, amount: Number(expense.amount) };
 }
 
 export async function updateExpense(id: string, input: ExpenseInput) {
@@ -21,7 +21,7 @@ export async function updateExpense(id: string, input: ExpenseInput) {
 
   const expense = await prisma.expense.update({ where: { id, userId }, data });
   revalidatePath("/dashboard/expenses");
-  return { id: expense.id };
+  return { ...expense, amount: Number(expense.amount) };
 }
 
 export async function deleteExpense(id: string) {

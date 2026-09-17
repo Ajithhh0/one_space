@@ -5,6 +5,7 @@ import { requireUserId } from "@/lib/session";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { CurrencyForm } from "@/components/settings/currency-form";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 
 const providerLabels: Record<string, string> = {
   google: "Google",
@@ -79,6 +80,16 @@ export default async function SettingsPage() {
               ))}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Sign out</CardTitle>
+          <CardDescription>End your session on this device.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SignOutButton />
         </CardContent>
       </Card>
     </div>

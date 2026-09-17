@@ -8,7 +8,7 @@ import { Loader2, PartyPopper } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { resetPasswordSchema } from "@/lib/validations/auth";
@@ -75,9 +75,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
       )}
       <div className="space-y-2">
         <Label htmlFor="password">New password</Label>
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="new-password"
           {...register("password")}
         />

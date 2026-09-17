@@ -14,15 +14,16 @@ export async function createGroceryList(name: string) {
 
   const list = await prisma.groceryList.create({ data: { ...data, userId } });
   revalidatePath(PATH);
-  return { id: list.id };
+  return { id: list.id, name: list.name };
 }
 
 export async function renameGroceryList(id: string, name: string) {
   const userId = await requireUserId();
   const data = groceryListSchema.parse({ name });
 
-  await prisma.groceryList.update({ where: { id, userId }, data });
+  const list = await prisma.groceryList.update({ where: { id, userId }, data });
   revalidatePath(PATH);
+  return { id: list.id, name: list.name };
 }
 
 export async function deleteGroceryList(id: string) {
@@ -35,13 +36,14 @@ export async function addGroceryItem(listId: string, input: { name: string; quan
   const userId = await requireUserId();
   const data = groceryItemSchema.parse(input);
 
-  // Nested create scoped to a list uniquely matched by id AND userId — the
-  // write fails (parent not found) if this list isn't the caller's.
-  await prisma.groceryList.update({
-    where: { id: listId, userId },
-    data: { items: { create: data } },
-  });
+  // Ownership check up front — the nested create below has no `userId`
+  // scope of its own, so we verify the parent list is the caller's first.
+  const list = await prisma.groceryList.findFirst({ where: { id: listId, userId } });
+  if (!list) throw new Error("List not found");
+
+  const item = await prisma.groceryItem.create({ data: { ...data, groceryListId: listId } });
   revalidatePath(PATH);
+  return item;
 }
 
 export async function toggleGroceryItem(id: string, checked: boolean) {

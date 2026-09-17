@@ -20,7 +20,7 @@ export function CategoryChart({
   if (data.length === 0) {
     return (
       <div className="flex h-52 items-center justify-center text-sm text-muted-foreground">
-        No expenses yet this month.
+        No expenses in this period.
       </div>
     );
   }

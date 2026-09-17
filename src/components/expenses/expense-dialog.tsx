@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarIcon, Loader2 } from "lucide-react";
@@ -27,15 +27,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
 import { cn } from "@/lib/utils";
-import { expenseCategories, expenseSchema, type ExpenseInput } from "@/lib/validations/expense";
+import {
+  categoriesForType,
+  expenseSchema,
+  paymentMethodLabels,
+  paymentMethods,
+  type ExpenseInput,
+  type PaymentMethod,
+  type TransactionType,
+} from "@/lib/validations/expense";
 import { createExpense, updateExpense } from "@/actions/expenses";
 
 export type ExpenseDialogExpense = {
   id: string;
+  type: TransactionType;
   amount: number;
   currency: string;
   category: string;
+  paymentMethod: PaymentMethod;
   note: string | null;
   date: Date;
 };
@@ -43,47 +55,65 @@ export type ExpenseDialogExpense = {
 function ExpenseForm({
   expense,
   defaultCurrency,
-  onDone,
+  onSaved,
 }: {
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
-  onDone: () => void;
+  onSaved: (expense: ExpenseDialogExpense) => void;
 }) {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
   const {
     register,
     handleSubmit,
     control,
+    watch,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ExpenseInput>({
     resolver: zodResolver(expenseSchema),
     defaultValues: expense
       ? {
+          type: expense.type,
           amount: expense.amount,
           currency: expense.currency,
           category: expense.category,
+          paymentMethod: expense.paymentMethod,
           note: expense.note ?? "",
           date: expense.date,
         }
       : {
+          type: "EXPENSE",
           amount: 0,
           currency: defaultCurrency,
-          category: expenseCategories[0],
+          category: categoriesForType("EXPENSE")[0],
+          paymentMethod: "CASH",
           note: "",
           date: new Date(),
         },
   });
 
+  const type = watch("type");
+  const categories = categoriesForType(type);
+
+  useEffect(() => {
+    if (!categories.includes(getValues("category"))) {
+      setValue("category", categories[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type]);
+
   async function onSubmit(data: ExpenseInput) {
     try {
       if (expense) {
-        await updateExpense(expense.id, data);
-        toast.success("Expense updated");
+        const saved = await updateExpense(expense.id, data);
+        toast.success(data.type === "INCOME" ? "Income updated" : "Expense updated");
+        onSaved(saved);
       } else {
-        await createExpense(data);
-        toast.success("Expense added");
+        const saved = await createExpense(data);
+        toast.success(data.type === "INCOME" ? "Income added" : "Expense added");
+        onSaved(saved);
       }
-      onDone();
     } catch {
       toast.error("Something went wrong. Please try again.");
     }
@@ -91,6 +121,23 @@ function ExpenseForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <Controller
+        control={control}
+        name="type"
+        render={({ field }) => (
+          <Tabs value={field.value} onValueChange={(value) => value && field.onChange(value)}>
+            <TabsList className="w-full">
+              <TabsTrigger value="EXPENSE" className="flex-1">
+                Expense
+              </TabsTrigger>
+              <TabsTrigger value="INCOME" className="flex-1">
+                Income
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
+      />
+
       <div className="grid grid-cols-[1fr_auto] gap-3">
         <div className="space-y-2">
           <Label htmlFor="amount">Amount</Label>
@@ -131,9 +178,43 @@ function ExpenseForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {expenseCategories.map((c) => (
+                {categories.map((c) => (
                   <SelectItem key={c} value={c}>
                     {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label>Payment method</Label>
+        <Controller
+          control={control}
+          name="paymentMethod"
+          render={({ field }) => (
+            <Select value={field.value} onValueChange={field.onChange}>
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(value: PaymentMethod | null) =>
+                    value && (
+                      <span className="flex items-center gap-2">
+                        <PaymentMethodIcon method={value} className="size-4" />
+                        {paymentMethodLabels[value]}
+                      </span>
+                    )
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {paymentMethods.map((method) => (
+                  <SelectItem key={method} value={method} label={paymentMethodLabels[method]}>
+                    <span className="flex items-center gap-2">
+                      <PaymentMethodIcon method={method} className="size-4" />
+                      {paymentMethodLabels[method]}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -188,7 +269,7 @@ function ExpenseForm({
       <DialogFooter>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="size-4 animate-spin" />}
-          {expense ? "Save changes" : "Add expense"}
+          {expense ? "Save changes" : type === "INCOME" ? "Add income" : "Add expense"}
         </Button>
       </DialogFooter>
     </form>
@@ -200,17 +281,25 @@ export function ExpenseDialog({
   onOpenChange,
   expense,
   defaultCurrency,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
+  onSaved: (expense: ExpenseDialogExpense) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{expense ? "Edit expense" : "New expense"}</DialogTitle>
+          <DialogTitle>
+            {expense
+              ? expense.type === "INCOME"
+                ? "Edit income"
+                : "Edit expense"
+              : "New transaction"}
+          </DialogTitle>
         </DialogHeader>
 
         {open && (
@@ -218,7 +307,10 @@ export function ExpenseDialog({
             key={expense?.id ?? "new"}
             expense={expense}
             defaultCurrency={defaultCurrency}
-            onDone={() => onOpenChange(false)}
+            onSaved={(saved) => {
+              onSaved(saved);
+              onOpenChange(false);
+            }}
           />
         )}
       </DialogContent>

@@ -3,24 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { isNavItemActive, navItems } from "@/lib/nav";
+import { Logo } from "@/components/layout/logo";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 
 export function Sidebar() {
   const pathname = usePathname();
 
   return (
     <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar sm:flex sm:flex-col">
-      <Link
-        href="/dashboard"
-        className="flex h-16 items-center gap-2 px-6 font-semibold tracking-tight"
-      >
-        <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Sparkles className="size-4" />
-        </span>
-        One Space
+      <Link href="/dashboard" className="flex h-16 items-center px-6">
+        <Logo />
       </Link>
 
       <nav className="flex-1 space-y-1 px-3 py-2">
@@ -50,6 +45,13 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      <div className="border-t border-sidebar-border p-3">
+        <SignOutButton
+          variant="ghost"
+          className="w-full justify-start gap-3 px-3 text-muted-foreground hover:text-foreground"
+        />
+      </div>
     </aside>
   );
 }

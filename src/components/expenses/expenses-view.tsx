@@ -2,25 +2,60 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Plus, Wallet } from "lucide-react";
-import { format, isSameMonth } from "date-fns";
+import { Download, Plus, Wallet } from "lucide-react";
+import {
+  endOfMonth,
+  endOfWeek,
+  endOfYear,
+  format,
+  isWithinInterval,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+} from "date-fns";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CategoryChart } from "@/components/expenses/category-chart";
 import { ExpenseRow } from "@/components/expenses/expense-row";
 import { ExpenseDialog, type ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
+import { exportTransactionsToExcel } from "@/lib/export-transactions";
 
 type Expense = ExpenseDialogExpense;
 
+const periods = ["week", "month", "year", "all"] as const;
+type Period = (typeof periods)[number];
+
+const periodLabels: Record<Period, string> = {
+  week: "This week",
+  month: "This month",
+  year: "This year",
+  all: "All time",
+};
+
+function periodRange(period: Period, now: Date) {
+  switch (period) {
+    case "week":
+      return { start: startOfWeek(now), end: endOfWeek(now) };
+    case "month":
+      return { start: startOfMonth(now), end: endOfMonth(now) };
+    case "year":
+      return { start: startOfYear(now), end: endOfYear(now) };
+    case "all":
+      return null;
+  }
+}
+
 export function ExpensesView({
-  expenses,
+  expenses: initialExpenses,
   defaultCurrency,
 }: {
   expenses: Expense[];
   defaultCurrency: string;
 }) {
+  const [expenses, setExpenses] = useState(initialExpenses);
   const currencies = useMemo(
     () => Array.from(new Set(expenses.map((e) => e.currency))).sort(),
     [expenses],
@@ -28,36 +63,62 @@ export function ExpensesView({
   const [currency, setCurrency] = useState(
     currencies.includes(defaultCurrency) ? defaultCurrency : (currencies[0] ?? defaultCurrency),
   );
+  const [period, setPeriod] = useState<Period>("month");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
 
   const activeCurrency = currencies.includes(currency) ? currency : (currencies[0] ?? defaultCurrency);
 
-  const monthExpenses = useMemo(
-    () => expenses.filter((e) => e.currency === activeCurrency && isSameMonth(e.date, new Date())),
+  const currencyTransactions = useMemo(
+    () => expenses.filter((e) => e.currency === activeCurrency),
     [expenses, activeCurrency],
   );
 
-  const monthTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const periodTransactions = useMemo(() => {
+    const range = periodRange(period, new Date());
+    if (!range) return currencyTransactions;
+    return currencyTransactions.filter((e) => isWithinInterval(e.date, range));
+  }, [currencyTransactions, period]);
+
+  const totalIncome = periodTransactions
+    .filter((e) => e.type === "INCOME")
+    .reduce((sum, e) => sum + e.amount, 0);
+  const totalExpense = periodTransactions
+    .filter((e) => e.type === "EXPENSE")
+    .reduce((sum, e) => sum + e.amount, 0);
+  const net = totalIncome - totalExpense;
 
   const categoryData = useMemo(() => {
     const totals = new Map<string, number>();
-    for (const e of monthExpenses) {
+    for (const e of periodTransactions) {
+      if (e.type !== "EXPENSE") continue;
       totals.set(e.category, (totals.get(e.category) ?? 0) + e.amount);
     }
     return Array.from(totals, ([category, total]) => ({ category, total })).sort(
       (a, b) => b.total - a.total,
     );
-  }, [monthExpenses]);
+  }, [periodTransactions]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Expense[]>();
-    for (const e of expenses) {
+    for (const e of periodTransactions) {
       const key = format(e.date, "MMMM yyyy");
       map.set(key, [...(map.get(key) ?? []), e]);
     }
     return Array.from(map.entries());
-  }, [expenses]);
+  }, [periodTransactions]);
+
+  function handleSaved(saved: Expense) {
+    setExpenses((prev) => {
+      const exists = prev.some((e) => e.id === saved.id);
+      if (exists) return prev.map((e) => (e.id === saved.id ? saved : e));
+      return [saved, ...prev];
+    });
+  }
+
+  function handleDeleted(id: string) {
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
+  }
 
   return (
     <div className="space-y-6">
@@ -84,50 +145,97 @@ export function ExpensesView({
             </Select>
           )}
           <Button
+            variant="outline"
+            onClick={() =>
+              exportTransactionsToExcel(periodTransactions, `${activeCurrency}-${period}`)
+            }
+            disabled={periodTransactions.length === 0}
+          >
+            <Download className="size-4" />
+            Export
+          </Button>
+          <Button
             onClick={() => {
               setEditing(null);
               setDialogOpen(true);
             }}
           >
             <Plus className="size-4" />
-            Add expense
+            Add transaction
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[240px_1fr]">
+      <Tabs value={period} onValueChange={(value) => value && setPeriod(value as Period)}>
+        <TabsList>
+          {periods.map((p) => (
+            <TabsTrigger key={p} value={p}>
+              {periodLabels[p]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
+      <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Spent this month
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Income</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold tracking-tight">
-              {activeCurrency} {monthTotal.toFixed(2)}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {monthExpenses.length} transaction{monthExpenses.length === 1 ? "" : "s"}
+            <p className="text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+              {activeCurrency} {totalIncome.toFixed(2)}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">By category</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Expenses</CardTitle>
           </CardHeader>
           <CardContent>
-            <CategoryChart data={categoryData} currency={activeCurrency} />
+            <p className="text-3xl font-bold tracking-tight">
+              {activeCurrency} {totalExpense.toFixed(2)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Balance</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p
+              className={`text-3xl font-bold tracking-tight ${net < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}
+            >
+              {activeCurrency} {Math.abs(net).toFixed(2)}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {net < 0 ? "Spent more than you earned" : "Left over after expenses"}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {expenses.length === 0 ? (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium text-muted-foreground">
+            Expenses by category
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <CategoryChart data={categoryData} currency={activeCurrency} />
+        </CardContent>
+      </Card>
+
+      {periodTransactions.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-20 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Wallet className="size-6" />
           </span>
-          <p className="text-sm text-muted-foreground">No expenses yet — log your first one.</p>
+          <p className="text-sm text-muted-foreground">
+            No transactions {period === "all" ? "yet" : periodLabels[period].toLowerCase()} —
+            log your first one.
+          </p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -144,6 +252,7 @@ export function ExpensesView({
                         setEditing(e);
                         setDialogOpen(true);
                       }}
+                      onDeleted={handleDeleted}
                     />
                   ))}
                 </AnimatePresence>
@@ -158,6 +267,7 @@ export function ExpensesView({
         onOpenChange={setDialogOpen}
         expense={editing}
         defaultCurrency={defaultCurrency}
+        onSaved={handleSaved}
       />
     </div>
   );
