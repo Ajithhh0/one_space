@@ -1,10 +1,9 @@
-import { Banknote, CreditCard, Landmark, QrCode } from "lucide-react";
-import type { PaymentMethod } from "@/lib/validations/expense";
+import { Banknote, CreditCard, Landmark } from "lucide-react";
+import type { PaymentSource } from "@/lib/validations/expense";
 
-const paymentMethodIcons: Record<PaymentMethod, typeof CreditCard> = {
-  UPI: QrCode,
+const paymentSourceIcons: Record<PaymentSource, typeof CreditCard> = {
+  BANK_ACCOUNT: Landmark,
   CREDIT_CARD: CreditCard,
-  DEBIT_CARD: Landmark,
   CASH: Banknote,
 };
 
@@ -12,9 +11,9 @@ export function PaymentMethodIcon({
   method,
   className,
 }: {
-  method: PaymentMethod;
+  method: PaymentSource;
   className?: string;
 }) {
-  const Icon = paymentMethodIcons[method];
+  const Icon = paymentSourceIcons[method];
   return <Icon className={className} />;
 }

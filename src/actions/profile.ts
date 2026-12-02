@@ -26,7 +26,7 @@ export async function updateCurrency(currency: string) {
     data: { currency: validCurrency, currencyAutoDetected: true },
   });
   revalidatePath("/dashboard/settings");
-  revalidatePath("/dashboard/expenses");
+  revalidatePath("/dashboard/money-tracker");
   revalidatePath("/dashboard");
 }
 
@@ -44,6 +44,6 @@ export async function recordAutoDetectedCurrency(currency: string) {
     where: { id: userId, currencyAutoDetected: false },
     data: { currency, currencyAutoDetected: true },
   });
-  revalidatePath("/dashboard/expenses");
+  revalidatePath("/dashboard/money-tracker");
   revalidatePath("/dashboard");
 }

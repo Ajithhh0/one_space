@@ -44,13 +44,13 @@ export default async function DashboardOverviewPage() {
     {
       label: "Income this month",
       value: `${user.currency} ${Number(monthIncomeTotal._sum.amount ?? 0).toFixed(2)}`,
-      href: "/dashboard/expenses",
+      href: "/dashboard/money-tracker",
       icon: TrendingUp,
     },
     {
       label: "Spent this month",
       value: `${user.currency} ${Number(monthExpenseTotal._sum.amount ?? 0).toFixed(2)}`,
-      href: "/dashboard/expenses",
+      href: "/dashboard/money-tracker",
       icon: Wallet,
     },
   ];

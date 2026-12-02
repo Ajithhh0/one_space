@@ -12,8 +12,18 @@ import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
 import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
 import { deleteExpense } from "@/actions/expenses";
 import type { ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
-import { paymentMethodLabels } from "@/lib/validations/expense";
+import { paymentSourceLabels } from "@/lib/validations/expense";
 import { cn } from "@/lib/utils";
+
+function paymentLabel(expense: ExpenseDialogExpense) {
+  if (expense.paymentSource === "BANK_ACCOUNT") {
+    return expense.bankAccount?.name ?? paymentSourceLabels.BANK_ACCOUNT;
+  }
+  if (expense.paymentSource === "CREDIT_CARD") {
+    return expense.creditCard?.name ?? paymentSourceLabels.CREDIT_CARD;
+  }
+  return paymentSourceLabels.CASH;
+}
 
 export function ExpenseRow({
   expense,
@@ -41,9 +51,9 @@ export function ExpenseRow({
 
       <span
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
-        title={paymentMethodLabels[expense.paymentMethod]}
+        title={paymentLabel(expense)}
       >
-        <PaymentMethodIcon method={expense.paymentMethod} className="size-4" />
+        <PaymentMethodIcon method={expense.paymentSource} className="size-4" />
       </span>
 
       <div className="min-w-0 flex-1">

@@ -1,0 +1,81 @@
+"use client";
+
+import { useState } from "react";
+import { CreditCard as CreditCardIcon, HandCoins, Landmark, Wallet } from "lucide-react";
+
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ExpensesView } from "@/components/expenses/expenses-view";
+import type { ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
+import { BankAccountsView } from "@/components/bank-accounts/bank-accounts-view";
+import type { BankAccountRow } from "@/components/bank-accounts/bank-accounts-view";
+import { CreditCardsView } from "@/components/credit-cards/credit-cards-view";
+import type { CreditCardRow } from "@/components/credit-cards/credit-cards-view";
+import { LoansView } from "@/components/loans/loans-view";
+import type { LoanRow } from "@/components/loans/loans-view";
+
+const sections = ["overview", "bank-accounts", "credit-cards", "loans"] as const;
+type Section = (typeof sections)[number];
+
+const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
+  overview: { label: "Overview", icon: Wallet },
+  "bank-accounts": { label: "Bank Accounts", icon: Landmark },
+  "credit-cards": { label: "Credit Cards", icon: CreditCardIcon },
+  loans: { label: "Loans", icon: HandCoins },
+};
+
+export function MoneyTrackerView({
+  expenses,
+  defaultCurrency,
+  bankAccounts,
+  creditCards,
+  loans,
+}: {
+  expenses: ExpenseDialogExpense[];
+  defaultCurrency: string;
+  bankAccounts: BankAccountRow[];
+  creditCards: CreditCardRow[];
+  loans: LoanRow[];
+}) {
+  const [section, setSection] = useState<Section>("overview");
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight">Money Tracker</h2>
+        <p className="text-muted-foreground">
+          Transactions, accounts, cards and loans — all in one place.
+        </p>
+      </div>
+
+      <Tabs value={section} onValueChange={(value) => value && setSection(value as Section)}>
+        <TabsList>
+          {sections.map((s) => {
+            const Icon = sectionConfig[s].icon;
+            return (
+              <TabsTrigger key={s} value={s} className="gap-1.5">
+                <Icon className="size-4" />
+                {sectionConfig[s].label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
+
+      {section === "overview" && (
+        <ExpensesView
+          expenses={expenses}
+          defaultCurrency={defaultCurrency}
+          bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
+          creditCards={creditCards.map((c) => ({ id: c.id, name: c.name }))}
+        />
+      )}
+      {section === "bank-accounts" && (
+        <BankAccountsView accounts={bankAccounts} defaultCurrency={defaultCurrency} />
+      )}
+      {section === "credit-cards" && (
+        <CreditCardsView cards={creditCards} defaultCurrency={defaultCurrency} />
+      )}
+      {section === "loans" && <LoansView loans={loans} defaultCurrency={defaultCurrency} />}
+    </div>
+  );
+}

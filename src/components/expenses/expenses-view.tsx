@@ -20,7 +20,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CategoryChart } from "@/components/expenses/category-chart";
 import { ExpenseRow } from "@/components/expenses/expense-row";
-import { ExpenseDialog, type ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
+import {
+  ExpenseDialog,
+  type ExpenseDialogExpense,
+  type PaymentOption,
+} from "@/components/expenses/expense-dialog";
 import { exportTransactionsToExcel } from "@/lib/export-transactions";
 
 type Expense = ExpenseDialogExpense;
@@ -51,9 +55,13 @@ function periodRange(period: Period, now: Date) {
 export function ExpensesView({
   expenses: initialExpenses,
   defaultCurrency,
+  bankAccounts,
+  creditCards,
 }: {
   expenses: Expense[];
   defaultCurrency: string;
+  bankAccounts: PaymentOption[];
+  creditCards: PaymentOption[];
 }) {
   const [expenses, setExpenses] = useState(initialExpenses);
   const currencies = useMemo(
@@ -267,6 +275,8 @@ export function ExpensesView({
         onOpenChange={setDialogOpen}
         expense={editing}
         defaultCurrency={defaultCurrency}
+        bankAccounts={bankAccounts}
+        creditCards={creditCards}
         onSaved={handleSaved}
       />
     </div>

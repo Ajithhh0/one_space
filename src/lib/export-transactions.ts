@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { format } from "date-fns";
-import { paymentMethodLabels, type PaymentMethod } from "@/lib/validations/expense";
+import { paymentSourceLabels, type PaymentSource } from "@/lib/validations/expense";
 
 export type ExportableTransaction = {
   id: string;
@@ -8,10 +8,18 @@ export type ExportableTransaction = {
   amount: number;
   currency: string;
   category: string;
-  paymentMethod: PaymentMethod;
+  paymentSource: PaymentSource;
+  bankAccount: { name: string } | null;
+  creditCard: { name: string } | null;
   note: string | null;
   date: Date;
 };
+
+function paymentSourceLabel(t: ExportableTransaction) {
+  if (t.paymentSource === "BANK_ACCOUNT") return t.bankAccount?.name ?? paymentSourceLabels.BANK_ACCOUNT;
+  if (t.paymentSource === "CREDIT_CARD") return t.creditCard?.name ?? paymentSourceLabels.CREDIT_CARD;
+  return paymentSourceLabels.CASH;
+}
 
 /**
  * Only ever writes workbooks built from our own data — never call
@@ -44,7 +52,7 @@ export function exportTransactionsToExcel(
       Date: format(t.date, "yyyy-MM-dd"),
       Type: t.type === "INCOME" ? "Income" : "Expense",
       Category: t.category,
-      "Payment method": paymentMethodLabels[t.paymentMethod],
+      "Payment method": paymentSourceLabel(t),
       Note: t.note ?? "",
       Amount: t.amount,
       Currency: t.currency,

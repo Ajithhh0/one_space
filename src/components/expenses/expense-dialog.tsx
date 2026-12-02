@@ -33,10 +33,9 @@ import { cn } from "@/lib/utils";
 import {
   categoriesForType,
   expenseSchema,
-  paymentMethodLabels,
-  paymentMethods,
+  paymentSourceLabels,
   type ExpenseInput,
-  type PaymentMethod,
+  type PaymentSource,
   type TransactionType,
 } from "@/lib/validations/expense";
 import { createExpense, updateExpense } from "@/actions/expenses";
@@ -47,18 +46,33 @@ export type ExpenseDialogExpense = {
   amount: number;
   currency: string;
   category: string;
-  paymentMethod: PaymentMethod;
+  paymentSource: PaymentSource;
+  bankAccountId: string | null;
+  creditCardId: string | null;
+  bankAccount: { id: string; name: string } | null;
+  creditCard: { id: string; name: string } | null;
   note: string | null;
   date: Date;
 };
 
+export type PaymentOption = { id: string; name: string };
+
+// Encodes which bank account/credit card is selected into a single Select value.
+const CASH_VALUE = "CASH";
+const bankValue = (id: string) => `BANK:${id}`;
+const cardValue = (id: string) => `CARD:${id}`;
+
 function ExpenseForm({
   expense,
   defaultCurrency,
+  bankAccounts,
+  creditCards,
   onSaved,
 }: {
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
+  bankAccounts: PaymentOption[];
+  creditCards: PaymentOption[];
   onSaved: (expense: ExpenseDialogExpense) => void;
 }) {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
@@ -78,7 +92,9 @@ function ExpenseForm({
           amount: expense.amount,
           currency: expense.currency,
           category: expense.category,
-          paymentMethod: expense.paymentMethod,
+          paymentSource: expense.paymentSource,
+          bankAccountId: expense.bankAccountId,
+          creditCardId: expense.creditCardId,
           note: expense.note ?? "",
           date: expense.date,
         }
@@ -87,18 +103,51 @@ function ExpenseForm({
           amount: 0,
           currency: defaultCurrency,
           category: categoriesForType("EXPENSE")[0],
-          paymentMethod: "CASH",
+          paymentSource: "CASH",
+          bankAccountId: null,
+          creditCardId: null,
           note: "",
           date: new Date(),
         },
   });
 
   const type = watch("type");
+  const paymentSource = watch("paymentSource");
+  const bankAccountId = watch("bankAccountId");
+  const creditCardId = watch("creditCardId");
   const categories = categoriesForType(type);
+
+  const paymentValue =
+    paymentSource === "BANK_ACCOUNT" && bankAccountId
+      ? bankValue(bankAccountId)
+      : paymentSource === "CREDIT_CARD" && creditCardId
+        ? cardValue(creditCardId)
+        : CASH_VALUE;
+
+  function handlePaymentChange(value: string | null) {
+    if (!value || value === CASH_VALUE) {
+      setValue("paymentSource", "CASH");
+      setValue("bankAccountId", null);
+      setValue("creditCardId", null);
+    } else if (value.startsWith("BANK:")) {
+      setValue("paymentSource", "BANK_ACCOUNT");
+      setValue("bankAccountId", value.slice(5));
+      setValue("creditCardId", null);
+    } else if (value.startsWith("CARD:")) {
+      setValue("paymentSource", "CREDIT_CARD");
+      setValue("creditCardId", value.slice(5));
+      setValue("bankAccountId", null);
+    }
+  }
 
   useEffect(() => {
     if (!categories.includes(getValues("category"))) {
       setValue("category", categories[0]);
+    }
+    // Income can't be paid into a credit card — fall back to cash.
+    if (type === "INCOME" && getValues("paymentSource") === "CREDIT_CARD") {
+      setValue("paymentSource", "CASH");
+      setValue("creditCardId", null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
@@ -190,37 +239,55 @@ function ExpenseForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Payment method</Label>
-        <Controller
-          control={control}
-          name="paymentMethod"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger className="w-full">
-                <SelectValue>
-                  {(value: PaymentMethod | null) =>
-                    value && (
-                      <span className="flex items-center gap-2">
-                        <PaymentMethodIcon method={value} className="size-4" />
-                        {paymentMethodLabels[value]}
-                      </span>
-                    )
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {paymentMethods.map((method) => (
-                  <SelectItem key={method} value={method} label={paymentMethodLabels[method]}>
-                    <span className="flex items-center gap-2">
-                      <PaymentMethodIcon method={method} className="size-4" />
-                      {paymentMethodLabels[method]}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
+        <Label>{type === "INCOME" ? "Received into" : "Paid with"}</Label>
+        <Select value={paymentValue} onValueChange={handlePaymentChange}>
+          <SelectTrigger className="w-full">
+            <SelectValue>
+              {() => (
+                <span className="flex items-center gap-2">
+                  <PaymentMethodIcon method={paymentSource} className="size-4" />
+                  {paymentSource === "BANK_ACCOUNT"
+                    ? bankAccounts.find((a) => a.id === bankAccountId)?.name ??
+                      paymentSourceLabels.BANK_ACCOUNT
+                    : paymentSource === "CREDIT_CARD"
+                      ? creditCards.find((c) => c.id === creditCardId)?.name ??
+                        paymentSourceLabels.CREDIT_CARD
+                      : paymentSourceLabels.CASH}
+                </span>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={CASH_VALUE} label={paymentSourceLabels.CASH}>
+              <span className="flex items-center gap-2">
+                <PaymentMethodIcon method="CASH" className="size-4" />
+                {paymentSourceLabels.CASH}
+              </span>
+            </SelectItem>
+            {bankAccounts.map((account) => (
+              <SelectItem key={account.id} value={bankValue(account.id)} label={account.name}>
+                <span className="flex items-center gap-2">
+                  <PaymentMethodIcon method="BANK_ACCOUNT" className="size-4" />
+                  {account.name}
+                </span>
+              </SelectItem>
+            ))}
+            {type === "EXPENSE" &&
+              creditCards.map((card) => (
+                <SelectItem key={card.id} value={cardValue(card.id)} label={card.name}>
+                  <span className="flex items-center gap-2">
+                    <PaymentMethodIcon method="CREDIT_CARD" className="size-4" />
+                    {card.name}
+                  </span>
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+        {bankAccounts.length === 0 && creditCards.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Add a bank account or credit card in the tabs above to select one here.
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -281,12 +348,16 @@ export function ExpenseDialog({
   onOpenChange,
   expense,
   defaultCurrency,
+  bankAccounts,
+  creditCards,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
+  bankAccounts: PaymentOption[];
+  creditCards: PaymentOption[];
   onSaved: (expense: ExpenseDialogExpense) => void;
 }) {
   return (
@@ -307,6 +378,8 @@ export function ExpenseDialog({
             key={expense?.id ?? "new"}
             expense={expense}
             defaultCurrency={defaultCurrency}
+            bankAccounts={bankAccounts}
+            creditCards={creditCards}
             onSaved={(saved) => {
               onSaved(saved);
               onOpenChange(false);

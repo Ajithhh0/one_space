@@ -36,6 +36,9 @@ model User {
   expenses            Expense[]
   groceryLists        GroceryList[]
   passwordResetTokens PasswordResetToken[]
+  bankAccounts        BankAccount[]
+  creditCards         CreditCard[]
+  loans               Loan[]
 }
 
 model Account {
@@ -130,10 +133,9 @@ enum TransactionType {
   INCOME
 }
 
-enum PaymentMethod {
-  UPI
+enum PaymentSource {
+  BANK_ACCOUNT
   CREDIT_CARD
-  DEBIT_CARD
   CASH
 }
 
@@ -144,16 +146,92 @@ model Expense {
   amount        Decimal         @db.Decimal(12, 2)
   currency      String          @default("USD")
   category      String
-  paymentMethod PaymentMethod   @default(CASH)
+  paymentSource PaymentSource   @default(CASH)
+  bankAccountId String?
+  creditCardId  String?
   note          String?
   date          DateTime        @default(now())
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankAccount BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+  creditCard  CreditCard?  @relation(fields: [creditCardId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, date])
+  @@index([bankAccountId])
+  @@index([creditCardId])
+}
+
+model BankAccount {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  balance   Decimal  @default(0) @db.Decimal(14, 2)
+  currency  String   @default("USD")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@index([userId])
+}
+
+model CreditCard {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  /// Optional credit limit; left unset if the user doesn't want to track it.
+  creditLimit Decimal? @db.Decimal(14, 2)
+  /// Current outstanding balance, excluding amounts moved onto an EMI.
+  balance     Decimal  @default(0) @db.Decimal(14, 2)
+  currency    String   @default("USD")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+  emis     CreditCardEmi[]
+
+  @@index([userId])
+}
+
+/// A purchase converted to equated monthly installments on a credit card.
+/// A card can carry several of these at once.
+model CreditCardEmi {
+  id              String   @id @default(cuid())
+  creditCardId    String
+  name            String
+  /// Original purchase amount, for reference — not used in balance math.
+  purchaseAmount  Decimal? @db.Decimal(14, 2)
+  monthlyAmount   Decimal  @db.Decimal(14, 2)
+  totalMonths     Int
+  monthsRemaining Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  creditCard CreditCard @relation(fields: [creditCardId], references: [id], onDelete: Cascade)
+
+  @@index([creditCardId])
+}
+
+model Loan {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String
+  principal       Decimal  @db.Decimal(14, 2)
+  emiAmount       Decimal  @db.Decimal(14, 2)
+  totalMonths     Int
+  monthsRemaining Int
+  currency        String   @default("USD")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model GroceryList {
