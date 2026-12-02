@@ -21,7 +21,10 @@ export default async function MoneyTrackerPage() {
       include: { emis: { orderBy: { createdAt: "asc" } } },
     }),
     prisma.loan.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { currency: true } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { currency: true, cashBalance: true },
+    }),
   ]);
 
   const expenses = expenseRows.map((e) => ({ ...e, amount: Number(e.amount) }));
@@ -45,6 +48,7 @@ export default async function MoneyTrackerPage() {
     <MoneyTrackerView
       expenses={expenses}
       defaultCurrency={user.currency}
+      cashBalance={Number(user.cashBalance)}
       bankAccounts={bankAccounts}
       creditCards={creditCards}
       loans={loans}

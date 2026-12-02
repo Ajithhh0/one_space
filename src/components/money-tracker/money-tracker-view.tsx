@@ -26,12 +26,14 @@ const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
 export function MoneyTrackerView({
   expenses,
   defaultCurrency,
+  cashBalance,
   bankAccounts,
   creditCards,
   loans,
 }: {
   expenses: ExpenseDialogExpense[];
   defaultCurrency: string;
+  cashBalance: number;
   bankAccounts: BankAccountRow[];
   creditCards: CreditCardRow[];
   loans: LoanRow[];
@@ -70,7 +72,11 @@ export function MoneyTrackerView({
         />
       )}
       {section === "bank-accounts" && (
-        <BankAccountsView accounts={bankAccounts} defaultCurrency={defaultCurrency} />
+        <BankAccountsView
+          accounts={bankAccounts}
+          cashBalance={cashBalance}
+          defaultCurrency={defaultCurrency}
+        />
       )}
       {section === "credit-cards" && (
         <CreditCardsView cards={creditCards} defaultCurrency={defaultCurrency} />

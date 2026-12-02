@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Landmark, Pencil, Plus, Trash2 } from "lucide-react";
+import { Banknote, Landmark, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
 import { BankAccountDialog } from "@/components/bank-accounts/bank-account-dialog";
+import { CashBalanceDialog } from "@/components/bank-accounts/cash-balance-dialog";
 import { deleteBankAccount } from "@/actions/bank-accounts";
 
 export type BankAccountRow = {
@@ -19,12 +20,16 @@ export type BankAccountRow = {
 
 export function BankAccountsView({
   accounts: initialAccounts,
+  cashBalance: initialCashBalance,
   defaultCurrency,
 }: {
   accounts: BankAccountRow[];
+  cashBalance: number;
   defaultCurrency: string;
 }) {
   const [accounts, setAccounts] = useState(initialAccounts);
+  const [cashBalance, setCashBalance] = useState(initialCashBalance);
+  const [cashDialogOpen, setCashDialogOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BankAccountRow | null>(null);
   const [deleting, setDeleting] = useState<BankAccountRow | null>(null);
@@ -52,53 +57,67 @@ export function BankAccountsView({
         </Button>
       </div>
 
-      {accounts.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-20 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Landmark className="size-6" />
-          </span>
-          <p className="text-sm text-muted-foreground">
-            No bank accounts yet — add one to use it when logging transactions.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {accounts.map((account) => (
-            <Card key={account.id}>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                <CardTitle className="text-base">{account.name}</CardTitle>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Edit account"
-                    onClick={() => {
-                      setEditing(account);
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Delete account"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => setDeleting(account)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight">
-                  {account.currency} {account.balance.toFixed(2)}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Banknote className="size-4 text-muted-foreground" />
+              Cash
+            </CardTitle>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Edit cash balance"
+              onClick={() => setCashDialogOpen(true)}
+            >
+              <Pencil className="size-4" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tracking-tight">
+              {defaultCurrency} {cashBalance.toFixed(2)}
+            </p>
+          </CardContent>
+        </Card>
+
+        {accounts.map((account) => (
+          <Card key={account.id}>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Landmark className="size-4 text-muted-foreground" />
+                {account.name}
+              </CardTitle>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Edit account"
+                  onClick={() => {
+                    setEditing(account);
+                    setDialogOpen(true);
+                  }}
+                >
+                  <Pencil className="size-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Delete account"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleting(account)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold tracking-tight">
+                {account.currency} {account.balance.toFixed(2)}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
 
       <BankAccountDialog
         open={dialogOpen}
@@ -106,6 +125,13 @@ export function BankAccountsView({
         account={editing}
         defaultCurrency={defaultCurrency}
         onSaved={handleSaved}
+      />
+
+      <CashBalanceDialog
+        open={cashDialogOpen}
+        onOpenChange={setCashDialogOpen}
+        balance={cashBalance}
+        onSaved={setCashBalance}
       />
 
       <ConfirmDeleteDialog
