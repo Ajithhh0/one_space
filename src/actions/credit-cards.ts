@@ -13,10 +13,9 @@ import {
 
 const PATH = "/dashboard/money-tracker";
 
-function serializeCard<T extends { balance: unknown; creditLimit: unknown }>(card: T) {
+function serializeCard<T extends { creditLimit: unknown }>(card: T) {
   return {
     ...card,
-    balance: Number(card.balance),
     creditLimit: card.creditLimit === null ? null : Number(card.creditLimit),
   };
 }

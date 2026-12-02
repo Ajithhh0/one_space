@@ -35,13 +35,8 @@ function CreditCardForm({
   } = useForm<CreditCardInput>({
     resolver: zodResolver(creditCardSchema),
     defaultValues: card
-      ? {
-          name: card.name,
-          creditLimit: card.creditLimit,
-          balance: card.balance,
-          currency: card.currency,
-        }
-      : { name: "", creditLimit: null, balance: 0, currency: defaultCurrency },
+      ? { name: card.name, creditLimit: card.creditLimit, currency: card.currency }
+      : { name: "", creditLimit: null, currency: defaultCurrency },
   });
 
   async function onSubmit(data: CreditCardInput) {
@@ -83,24 +78,10 @@ function CreditCardForm({
         )}
       </div>
 
-      <div className="grid grid-cols-[1fr_auto] gap-3">
-        <div className="space-y-2">
-          <Label htmlFor="balance">Current outstanding balance</Label>
-          <Input
-            id="balance"
-            type="number"
-            step="0.01"
-            {...register("balance", { valueAsNumber: true })}
-          />
-          {errors.balance && <p className="text-sm text-destructive">{errors.balance.message}</p>}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="currency">Currency</Label>
-          <Input id="currency" maxLength={3} className="w-20 uppercase" {...register("currency")} />
-          {errors.currency && (
-            <p className="text-sm text-destructive">{errors.currency.message}</p>
-          )}
-        </div>
+      <div className="space-y-2">
+        <Label htmlFor="currency">Currency</Label>
+        <Input id="currency" maxLength={3} className="w-20 uppercase" {...register("currency")} />
+        {errors.currency && <p className="text-sm text-destructive">{errors.currency.message}</p>}
       </div>
 
       <DialogFooter>

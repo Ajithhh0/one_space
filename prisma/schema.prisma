@@ -185,8 +185,6 @@ model CreditCard {
   name        String
   /// Optional credit limit; left unset if the user doesn't want to track it.
   creditLimit Decimal? @db.Decimal(14, 2)
-  /// Current outstanding balance, excluding amounts moved onto an EMI.
-  balance     Decimal  @default(0) @db.Decimal(14, 2)
   currency    String   @default("USD")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

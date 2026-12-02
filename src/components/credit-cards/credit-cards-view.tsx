@@ -25,7 +25,6 @@ export type CreditCardRow = {
   id: string;
   name: string;
   creditLimit: number | null;
-  balance: number;
   currency: string;
   emis: CreditCardEmiRow[];
 };
@@ -97,11 +96,6 @@ export function CreditCardsView({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((card) => {
-            const usagePct =
-              card.creditLimit && card.creditLimit > 0
-                ? Math.min(100, (card.balance / card.creditLimit) * 100)
-                : null;
-
             return (
               <Card key={card.id}>
                 <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
@@ -132,15 +126,12 @@ export function CreditCardsView({
                 <CardContent className="space-y-4">
                   <div>
                     <p className="text-2xl font-bold tracking-tight">
-                      {card.currency} {card.balance.toFixed(2)}
+                      {card.creditLimit != null
+                        ? `${card.currency} ${card.creditLimit.toFixed(2)}`
+                        : "No limit set"}
                     </p>
                     {card.creditLimit != null && (
-                      <>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          of {card.currency} {card.creditLimit.toFixed(2)} limit
-                        </p>
-                        <Progress value={usagePct} className="mt-2" />
-                      </>
+                      <p className="mt-1 text-sm text-muted-foreground">credit limit</p>
                     )}
                   </div>
 
