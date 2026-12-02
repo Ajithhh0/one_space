@@ -6,6 +6,7 @@ import { CreditCard as CreditCardIcon, HandCoins, Landmark, Wallet } from "lucid
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExpensesView } from "@/components/expenses/expenses-view";
 import type { ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
+import type { BalanceSync } from "@/actions/expenses";
 import { BankAccountsView } from "@/components/bank-accounts/bank-accounts-view";
 import type { BankAccountRow } from "@/components/bank-accounts/bank-accounts-view";
 import { CreditCardsView } from "@/components/credit-cards/credit-cards-view";
@@ -26,8 +27,8 @@ const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
 export function MoneyTrackerView({
   expenses,
   defaultCurrency,
-  cashBalance,
-  bankAccounts,
+  cashBalance: initialCashBalance,
+  bankAccounts: initialBankAccounts,
   creditCards,
   loans,
 }: {
@@ -39,6 +40,20 @@ export function MoneyTrackerView({
   loans: LoanRow[];
 }) {
   const [section, setSection] = useState<Section>("overview");
+  const [bankAccounts, setBankAccounts] = useState(initialBankAccounts);
+  const [cashBalance, setCashBalance] = useState(initialCashBalance);
+
+  function handleBalanceSync(sync: BalanceSync) {
+    if (sync.cashBalance !== undefined) setCashBalance(sync.cashBalance);
+    if (sync.bankAccounts.length > 0) {
+      setBankAccounts((prev) =>
+        prev.map((a) => {
+          const match = sync.bankAccounts.find((b) => b.id === a.id);
+          return match ? { ...a, balance: match.balance } : a;
+        }),
+      );
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -69,12 +84,15 @@ export function MoneyTrackerView({
           defaultCurrency={defaultCurrency}
           bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
           creditCards={creditCards.map((c) => ({ id: c.id, name: c.name }))}
+          onBalanceSync={handleBalanceSync}
         />
       )}
       {section === "bank-accounts" && (
         <BankAccountsView
           accounts={bankAccounts}
+          onAccountsChange={setBankAccounts}
           cashBalance={cashBalance}
+          onCashBalanceChange={setCashBalance}
           defaultCurrency={defaultCurrency}
         />
       )}

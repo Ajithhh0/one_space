@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Banknote, Landmark, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,16 +19,18 @@ export type BankAccountRow = {
 };
 
 export function BankAccountsView({
-  accounts: initialAccounts,
-  cashBalance: initialCashBalance,
+  accounts,
+  onAccountsChange: setAccounts,
+  cashBalance,
+  onCashBalanceChange: setCashBalance,
   defaultCurrency,
 }: {
   accounts: BankAccountRow[];
+  onAccountsChange: Dispatch<SetStateAction<BankAccountRow[]>>;
   cashBalance: number;
+  onCashBalanceChange: Dispatch<SetStateAction<number>>;
   defaultCurrency: string;
 }) {
-  const [accounts, setAccounts] = useState(initialAccounts);
-  const [cashBalance, setCashBalance] = useState(initialCashBalance);
   const [cashDialogOpen, setCashDialogOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BankAccountRow | null>(null);

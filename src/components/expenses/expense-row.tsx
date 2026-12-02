@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
 import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
-import { deleteExpense } from "@/actions/expenses";
+import { deleteExpense, type BalanceSync } from "@/actions/expenses";
 import type { ExpenseDialogExpense } from "@/components/expenses/expense-dialog";
 import { paymentSourceLabels } from "@/lib/validations/expense";
 import { cn } from "@/lib/utils";
@@ -29,10 +29,12 @@ export function ExpenseRow({
   expense,
   onEdit,
   onDeleted,
+  onBalanceSync,
 }: {
   expense: ExpenseDialogExpense;
   onEdit: (expense: ExpenseDialogExpense) => void;
   onDeleted: (id: string) => void;
+  onBalanceSync: (sync: BalanceSync) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -99,9 +101,10 @@ export function ExpenseRow({
         onOpenChange={setConfirmOpen}
         title={expense.type === "INCOME" ? "Delete this income?" : "Delete this expense?"}
         onConfirm={async () => {
-          await deleteExpense(expense.id);
+          const balanceSync = await deleteExpense(expense.id);
           toast.success(expense.type === "INCOME" ? "Income deleted" : "Expense deleted");
           onDeleted(expense.id);
+          onBalanceSync(balanceSync);
         }}
       />
     </motion.div>

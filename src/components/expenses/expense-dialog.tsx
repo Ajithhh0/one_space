@@ -38,7 +38,7 @@ import {
   type PaymentSource,
   type TransactionType,
 } from "@/lib/validations/expense";
-import { createExpense, updateExpense } from "@/actions/expenses";
+import { createExpense, updateExpense, type BalanceSync } from "@/actions/expenses";
 
 export type ExpenseDialogExpense = {
   id: string;
@@ -68,12 +68,14 @@ function ExpenseForm({
   bankAccounts,
   creditCards,
   onSaved,
+  onBalanceSync,
 }: {
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
   onSaved: (expense: ExpenseDialogExpense) => void;
+  onBalanceSync: (sync: BalanceSync) => void;
 }) {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
   const {
@@ -155,13 +157,15 @@ function ExpenseForm({
   async function onSubmit(data: ExpenseInput) {
     try {
       if (expense) {
-        const saved = await updateExpense(expense.id, data);
+        const { expense: saved, balanceSync } = await updateExpense(expense.id, data);
         toast.success(data.type === "INCOME" ? "Income updated" : "Expense updated");
         onSaved(saved);
+        onBalanceSync(balanceSync);
       } else {
-        const saved = await createExpense(data);
+        const { expense: saved, balanceSync } = await createExpense(data);
         toast.success(data.type === "INCOME" ? "Income added" : "Expense added");
         onSaved(saved);
+        onBalanceSync(balanceSync);
       }
     } catch {
       toast.error("Something went wrong. Please try again.");
@@ -351,6 +355,7 @@ export function ExpenseDialog({
   bankAccounts,
   creditCards,
   onSaved,
+  onBalanceSync,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -359,6 +364,7 @@ export function ExpenseDialog({
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
   onSaved: (expense: ExpenseDialogExpense) => void;
+  onBalanceSync: (sync: BalanceSync) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -380,6 +386,7 @@ export function ExpenseDialog({
             defaultCurrency={defaultCurrency}
             bankAccounts={bankAccounts}
             creditCards={creditCards}
+            onBalanceSync={onBalanceSync}
             onSaved={(saved) => {
               onSaved(saved);
               onOpenChange(false);

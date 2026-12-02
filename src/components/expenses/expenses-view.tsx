@@ -26,6 +26,7 @@ import {
   type PaymentOption,
 } from "@/components/expenses/expense-dialog";
 import { exportTransactionsToExcel } from "@/lib/export-transactions";
+import type { BalanceSync } from "@/actions/expenses";
 
 type Expense = ExpenseDialogExpense;
 
@@ -57,11 +58,13 @@ export function ExpensesView({
   defaultCurrency,
   bankAccounts,
   creditCards,
+  onBalanceSync,
 }: {
   expenses: Expense[];
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
+  onBalanceSync: (sync: BalanceSync) => void;
 }) {
   const [expenses, setExpenses] = useState(initialExpenses);
   const currencies = useMemo(
@@ -261,6 +264,7 @@ export function ExpensesView({
                         setDialogOpen(true);
                       }}
                       onDeleted={handleDeleted}
+                      onBalanceSync={onBalanceSync}
                     />
                   ))}
                 </AnimatePresence>
@@ -278,6 +282,7 @@ export function ExpensesView({
         bankAccounts={bankAccounts}
         creditCards={creditCards}
         onSaved={handleSaved}
+        onBalanceSync={onBalanceSync}
       />
     </div>
   );
