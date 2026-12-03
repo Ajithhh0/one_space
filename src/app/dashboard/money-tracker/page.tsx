@@ -48,6 +48,10 @@ export default async function MoneyTrackerPage() {
     principal: Number(l.principal),
     emiAmount: Number(l.emiAmount),
   }));
+  const categories = categoryRows.map((c) => ({
+    ...c,
+    budget: c.budget === null ? null : Number(c.budget),
+  }));
 
   return (
     <MoneyTrackerView
@@ -57,7 +61,7 @@ export default async function MoneyTrackerPage() {
       bankAccounts={bankAccounts}
       creditCards={creditCards}
       loans={loans}
-      categories={categoryRows}
+      categories={categories}
     />
   );
 }

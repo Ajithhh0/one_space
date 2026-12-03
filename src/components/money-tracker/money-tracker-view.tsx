@@ -28,7 +28,7 @@ const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
 };
 
 export function MoneyTrackerView({
-  expenses,
+  expenses: initialExpenses,
   defaultCurrency,
   cashBalance: initialCashBalance,
   bankAccounts: initialBankAccounts,
@@ -45,6 +45,7 @@ export function MoneyTrackerView({
   categories: CategoryRow[];
 }) {
   const [section, setSection] = useState<Section>("overview");
+  const [expenses, setExpenses] = useState(initialExpenses);
   const [bankAccounts, setBankAccounts] = useState(initialBankAccounts);
   const [cashBalance, setCashBalance] = useState(initialCashBalance);
   const [categories, setCategories] = useState(initialCategories);
@@ -94,6 +95,7 @@ export function MoneyTrackerView({
       {section === "overview" && (
         <ExpensesView
           expenses={expenses}
+          onExpensesChange={setExpenses}
           defaultCurrency={defaultCurrency}
           bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
           creditCards={creditCards.map((c) => ({ id: c.id, name: c.name }))}
@@ -116,7 +118,12 @@ export function MoneyTrackerView({
       )}
       {section === "loans" && <LoansView loans={loans} defaultCurrency={defaultCurrency} />}
       {section === "categories" && (
-        <CategoriesView categories={categories} onCategoriesChange={setCategories} />
+        <CategoriesView
+          categories={categories}
+          transactions={expenses}
+          defaultCurrency={defaultCurrency}
+          onCategoriesChange={setCategories}
+        />
       )}
     </div>
   );

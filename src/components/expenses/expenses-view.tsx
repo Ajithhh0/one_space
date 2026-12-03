@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Download, Plus, Wallet } from "lucide-react";
 import {
@@ -55,7 +55,8 @@ function periodRange(period: Period, now: Date) {
 }
 
 export function ExpensesView({
-  expenses: initialExpenses,
+  expenses,
+  onExpensesChange: setExpenses,
   defaultCurrency,
   bankAccounts,
   creditCards,
@@ -64,6 +65,7 @@ export function ExpensesView({
   onBalanceSync,
 }: {
   expenses: Expense[];
+  onExpensesChange: Dispatch<SetStateAction<Expense[]>>;
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
@@ -71,7 +73,6 @@ export function ExpensesView({
   onCategoryCreated: (category: CategoryRow) => void;
   onBalanceSync: (sync: BalanceSync) => void;
 }) {
-  const [expenses, setExpenses] = useState(initialExpenses);
   const currencies = useMemo(
     () => Array.from(new Set(expenses.map((e) => e.currency))).sort(),
     [expenses],

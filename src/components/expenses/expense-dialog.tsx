@@ -391,6 +391,7 @@ function ExpenseForm({
       onOpenChange={setCategoryDialogOpen}
       type={type}
       category={null}
+      showBudget={false}
       onSaved={(created) => {
         onCategoryCreated(created);
         setValue("categoryId", created.id);

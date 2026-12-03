@@ -8,14 +8,25 @@ import { requireUserId } from "@/lib/session";
 import { defaultExpenseCategories, defaultIncomeCategories } from "@/lib/default-categories";
 import {
   categorySchema,
-  renameCategorySchema,
+  updateCategorySchema,
   type CategoryInput,
-  type RenameCategoryInput,
+  type UpdateCategoryInput,
 } from "@/lib/validations/category";
 
 const PATH = "/dashboard/money-tracker";
 
-const select = { id: true, name: true, type: true, loanId: true, creditCardId: true } as const;
+const select = {
+  id: true,
+  name: true,
+  type: true,
+  budget: true,
+  loanId: true,
+  creditCardId: true,
+} as const;
+
+function serialize<T extends { budget: unknown }>(category: T) {
+  return { ...category, budget: category.budget === null ? null : Number(category.budget) };
+}
 
 function isDuplicateNameError(err: unknown) {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
@@ -37,31 +48,37 @@ export async function ensureDefaultCategories(userId: string) {
 export async function createCategory(input: CategoryInput) {
   const userId = await requireUserId();
   const data = categorySchema.parse(input);
+  if (data.budget != null && data.type !== "EXPENSE") {
+    throw new Error("Only expense categories can have a budget");
+  }
 
   try {
     const category = await prisma.category.create({ data: { ...data, userId }, select });
     revalidatePath(PATH);
-    return category;
+    return serialize(category);
   } catch (err) {
     if (isDuplicateNameError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;
   }
 }
 
-export async function renameCategory(id: string, input: RenameCategoryInput) {
+export async function updateCategory(id: string, input: UpdateCategoryInput) {
   const userId = await requireUserId();
-  const data = renameCategorySchema.parse(input);
+  const data = updateCategorySchema.parse(input);
 
   const existing = await prisma.category.findFirst({ where: { id, userId } });
   if (!existing) throw new Error("Category not found");
   if (existing.loanId || existing.creditCardId) {
-    throw new Error("Rename this from its Loan or Credit Card tab instead");
+    throw new Error("Edit this from its Loan or Credit Card tab instead");
+  }
+  if (data.budget !== null && existing.type !== "EXPENSE") {
+    throw new Error("Only expense categories can have a budget");
   }
 
   try {
     const category = await prisma.category.update({ where: { id, userId }, data, select });
     revalidatePath(PATH);
-    return category;
+    return serialize(category);
   } catch (err) {
     if (isDuplicateNameError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;

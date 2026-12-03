@@ -179,6 +179,10 @@ model Category {
   userId       String
   type         TransactionType
   name         String
+  /// Monthly spending limit, checked against the current calendar month's
+  /// expenses in this category. Only meaningful for plain EXPENSE
+  /// categories — never set on a Loan/CreditCard-linked one.
+  budget       Decimal?        @db.Decimal(14, 2)
   loanId       String?         @unique
   creditCardId String?         @unique
   createdAt    DateTime        @default(now())
