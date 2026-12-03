@@ -9,6 +9,7 @@ import { expenseSchema, type ExpenseInput, type PaymentSource } from "@/lib/vali
 const PATH = "/dashboard/money-tracker";
 
 const include = {
+  category: { select: { id: true, name: true } },
   bankAccount: { select: { id: true, name: true } },
   creditCard: { select: { id: true, name: true } },
 } as const;

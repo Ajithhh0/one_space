@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard as CreditCardIcon, HandCoins, Landmark, Wallet } from "lucide-react";
+import { CreditCard as CreditCardIcon, HandCoins, Landmark, Tag, Wallet } from "lucide-react";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExpensesView } from "@/components/expenses/expenses-view";
@@ -13,8 +13,10 @@ import { CreditCardsView } from "@/components/credit-cards/credit-cards-view";
 import type { CreditCardRow } from "@/components/credit-cards/credit-cards-view";
 import { LoansView } from "@/components/loans/loans-view";
 import type { LoanRow } from "@/components/loans/loans-view";
+import { CategoriesView } from "@/components/categories/categories-view";
+import type { CategoryRow } from "@/components/categories/categories-view";
 
-const sections = ["overview", "bank-accounts", "credit-cards", "loans"] as const;
+const sections = ["overview", "bank-accounts", "credit-cards", "loans", "categories"] as const;
 type Section = (typeof sections)[number];
 
 const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
@@ -22,6 +24,7 @@ const sectionConfig: Record<Section, { label: string; icon: typeof Wallet }> = {
   "bank-accounts": { label: "Bank Accounts", icon: Landmark },
   "credit-cards": { label: "Credit Cards", icon: CreditCardIcon },
   loans: { label: "Loans", icon: HandCoins },
+  categories: { label: "Categories", icon: Tag },
 };
 
 export function MoneyTrackerView({
@@ -31,6 +34,7 @@ export function MoneyTrackerView({
   bankAccounts: initialBankAccounts,
   creditCards,
   loans,
+  categories: initialCategories,
 }: {
   expenses: ExpenseDialogExpense[];
   defaultCurrency: string;
@@ -38,10 +42,12 @@ export function MoneyTrackerView({
   bankAccounts: BankAccountRow[];
   creditCards: CreditCardRow[];
   loans: LoanRow[];
+  categories: CategoryRow[];
 }) {
   const [section, setSection] = useState<Section>("overview");
   const [bankAccounts, setBankAccounts] = useState(initialBankAccounts);
   const [cashBalance, setCashBalance] = useState(initialCashBalance);
+  const [categories, setCategories] = useState(initialCategories);
 
   function handleBalanceSync(sync: BalanceSync) {
     if (sync.cashBalance !== undefined) setCashBalance(sync.cashBalance);
@@ -53,6 +59,13 @@ export function MoneyTrackerView({
         }),
       );
     }
+  }
+
+  function handleCategoryCreated(category: CategoryRow) {
+    setCategories((prev) => {
+      const exists = prev.some((c) => c.id === category.id);
+      return exists ? prev.map((c) => (c.id === category.id ? category : c)) : [...prev, category];
+    });
   }
 
   return (
@@ -84,6 +97,8 @@ export function MoneyTrackerView({
           defaultCurrency={defaultCurrency}
           bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
           creditCards={creditCards.map((c) => ({ id: c.id, name: c.name }))}
+          categories={categories}
+          onCategoryCreated={handleCategoryCreated}
           onBalanceSync={handleBalanceSync}
         />
       )}
@@ -100,6 +115,9 @@ export function MoneyTrackerView({
         <CreditCardsView cards={creditCards} defaultCurrency={defaultCurrency} />
       )}
       {section === "loans" && <LoansView loans={loans} defaultCurrency={defaultCurrency} />}
+      {section === "categories" && (
+        <CategoriesView categories={categories} onCategoriesChange={setCategories} />
+      )}
     </div>
   );
 }

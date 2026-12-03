@@ -1,31 +1,36 @@
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
+import { ensureDefaultCategories } from "@/actions/categories";
 import { MoneyTrackerView } from "@/components/money-tracker/money-tracker-view";
 
 export default async function MoneyTrackerPage() {
   const userId = await requireUserId();
+  await ensureDefaultCategories(userId);
 
-  const [expenseRows, bankAccountRows, creditCardRows, loanRows, user] = await Promise.all([
-    prisma.expense.findMany({
-      where: { userId },
-      orderBy: { date: "desc" },
-      include: {
-        bankAccount: { select: { id: true, name: true } },
-        creditCard: { select: { id: true, name: true } },
-      },
-    }),
-    prisma.bankAccount.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
-    prisma.creditCard.findMany({
-      where: { userId },
-      orderBy: { createdAt: "asc" },
-      include: { emis: { orderBy: { createdAt: "asc" } } },
-    }),
-    prisma.loan.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
-    prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { currency: true, cashBalance: true },
-    }),
-  ]);
+  const [expenseRows, bankAccountRows, creditCardRows, loanRows, categoryRows, user] =
+    await Promise.all([
+      prisma.expense.findMany({
+        where: { userId },
+        orderBy: { date: "desc" },
+        include: {
+          category: { select: { id: true, name: true } },
+          bankAccount: { select: { id: true, name: true } },
+          creditCard: { select: { id: true, name: true } },
+        },
+      }),
+      prisma.bankAccount.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+      prisma.creditCard.findMany({
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+        include: { emis: { orderBy: { createdAt: "asc" } } },
+      }),
+      prisma.loan.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+      prisma.category.findMany({ where: { userId }, orderBy: { name: "asc" } }),
+      prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { currency: true, cashBalance: true },
+      }),
+    ]);
 
   const expenses = expenseRows.map((e) => ({ ...e, amount: Number(e.amount) }));
   const bankAccounts = bankAccountRows.map((a) => ({ ...a, balance: Number(a.balance) }));
@@ -52,6 +57,7 @@ export default async function MoneyTrackerPage() {
       bankAccounts={bankAccounts}
       creditCards={creditCards}
       loans={loans}
+      categories={categoryRows}
     />
   );
 }

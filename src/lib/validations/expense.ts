@@ -1,34 +1,7 @@
 import { z } from "zod";
 
-export const expenseCategories = [
-  "Food & Drink",
-  "Groceries",
-  "Housing",
-  "Transport",
-  "Utilities",
-  "Health",
-  "Shopping",
-  "Entertainment",
-  "Travel",
-  "Other",
-] as const;
-
-export const incomeCategories = [
-  "Salary",
-  "Freelance",
-  "Business",
-  "Investment",
-  "Gifts",
-  "Refunds",
-  "Other",
-] as const;
-
 export const transactionTypes = ["EXPENSE", "INCOME"] as const;
 export type TransactionType = (typeof transactionTypes)[number];
-
-export function categoriesForType(type: TransactionType): readonly string[] {
-  return type === "INCOME" ? incomeCategories : expenseCategories;
-}
 
 export const paymentSources = ["BANK_ACCOUNT", "CREDIT_CARD", "CASH"] as const;
 export type PaymentSource = (typeof paymentSources)[number];
@@ -48,7 +21,7 @@ export const expenseSchema = z
       .trim()
       .toUpperCase()
       .length(3, "Use a 3-letter currency code, e.g. USD"),
-    category: z.string().trim().min(1, "Category is required").max(50),
+    categoryId: z.string().min(1, "Select a category"),
     paymentSource: z.enum(paymentSources),
     bankAccountId: z.string().min(1).optional().nullable(),
     creditCardId: z.string().min(1).optional().nullable(),

@@ -60,7 +60,7 @@ export function ExpenseRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <Badge variant="secondary">{expense.category}</Badge>
+          <Badge variant="secondary">{expense.category?.name ?? "Uncategorized"}</Badge>
           {expense.type === "INCOME" && (
             <Badge className="border-transparent bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               Income

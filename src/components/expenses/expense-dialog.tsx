@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarIcon, Loader2 } from "lucide-react";
+import { CalendarIcon, Loader2, Plus } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -24,14 +24,16 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
+import { CategoryDialog } from "@/components/categories/category-dialog";
+import type { CategoryRow } from "@/components/categories/categories-view";
 import { cn } from "@/lib/utils";
 import {
-  categoriesForType,
   expenseSchema,
   paymentSourceLabels,
   type ExpenseInput,
@@ -45,7 +47,8 @@ export type ExpenseDialogExpense = {
   type: TransactionType;
   amount: number;
   currency: string;
-  category: string;
+  categoryId: string | null;
+  category: { id: string; name: string } | null;
   paymentSource: PaymentSource;
   bankAccountId: string | null;
   creditCardId: string | null;
@@ -61,12 +64,15 @@ export type PaymentOption = { id: string; name: string };
 const CASH_VALUE = "CASH";
 const bankValue = (id: string) => `BANK:${id}`;
 const cardValue = (id: string) => `CARD:${id}`;
+const ADD_CATEGORY_VALUE = "__add_category__";
 
 function ExpenseForm({
   expense,
   defaultCurrency,
   bankAccounts,
   creditCards,
+  categories,
+  onCategoryCreated,
   onSaved,
   onBalanceSync,
 }: {
@@ -74,10 +80,13 @@ function ExpenseForm({
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
+  categories: CategoryRow[];
+  onCategoryCreated: (category: CategoryRow) => void;
   onSaved: (expense: ExpenseDialogExpense) => void;
   onBalanceSync: (sync: BalanceSync) => void;
 }) {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const {
     register,
     handleSubmit,
@@ -93,7 +102,7 @@ function ExpenseForm({
           type: expense.type,
           amount: expense.amount,
           currency: expense.currency,
-          category: expense.category,
+          categoryId: expense.categoryId ?? "",
           paymentSource: expense.paymentSource,
           bankAccountId: expense.bankAccountId,
           creditCardId: expense.creditCardId,
@@ -104,7 +113,7 @@ function ExpenseForm({
           type: "EXPENSE",
           amount: 0,
           currency: defaultCurrency,
-          category: categoriesForType("EXPENSE")[0],
+          categoryId: categories.find((c) => c.type === "EXPENSE")?.id ?? "",
           paymentSource: "CASH",
           bankAccountId: null,
           creditCardId: null,
@@ -117,7 +126,7 @@ function ExpenseForm({
   const paymentSource = watch("paymentSource");
   const bankAccountId = watch("bankAccountId");
   const creditCardId = watch("creditCardId");
-  const categories = categoriesForType(type);
+  const categoryOptions = categories.filter((c) => c.type === type);
 
   const paymentValue =
     paymentSource === "BANK_ACCOUNT" && bankAccountId
@@ -143,8 +152,9 @@ function ExpenseForm({
   }
 
   useEffect(() => {
-    if (!categories.includes(getValues("category"))) {
-      setValue("category", categories[0]);
+    const currentId = getValues("categoryId");
+    if (!categories.some((c) => c.type === type && c.id === currentId)) {
+      setValue("categoryId", categories.find((c) => c.type === type)?.id ?? "");
     }
     // Income can't be paid into a credit card — fall back to cash.
     if (type === "INCOME" && getValues("paymentSource") === "CREDIT_CARD") {
@@ -173,6 +183,7 @@ function ExpenseForm({
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <Controller
         control={control}
@@ -221,25 +232,48 @@ function ExpenseForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Category</Label>
+        <Label htmlFor="category">Category</Label>
         <Controller
           control={control}
-          name="category"
+          name="categoryId"
           render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
+            <Select
+              value={field.value}
+              onValueChange={(value) => {
+                if (value === ADD_CATEGORY_VALUE) {
+                  setCategoryDialogOpen(true);
+                  return;
+                }
+                if (value) field.onChange(value);
+              }}
+            >
+              <SelectTrigger id="category" className="w-full">
+                <SelectValue placeholder="Select a category">
+                  {(value: string | null) =>
+                    categoryOptions.find((c) => c.id === value)?.name ?? "Select a category"
+                  }
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {categories.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
+                {categoryOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id} label={c.name}>
+                    {c.name}
                   </SelectItem>
                 ))}
+                <SelectSeparator />
+                <SelectItem value={ADD_CATEGORY_VALUE} label="Add category">
+                  <span className="flex items-center gap-2 text-primary">
+                    <Plus className="size-3.5" />
+                    Add category
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
           )}
         />
+        {errors.categoryId && (
+          <p className="text-sm text-destructive">{errors.categoryId.message}</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -344,6 +378,25 @@ function ExpenseForm({
         </Button>
       </DialogFooter>
     </form>
+
+    {/*
+      Rendered outside the <form> above on purpose: Dialog portals to
+      document.body in the DOM, but a submit event from its nested form
+      still bubbles up through the React tree (not the DOM tree) and would
+      otherwise also trigger the transaction form's onSubmit.
+    */}
+    <CategoryDialog
+      key={type}
+      open={categoryDialogOpen}
+      onOpenChange={setCategoryDialogOpen}
+      type={type}
+      category={null}
+      onSaved={(created) => {
+        onCategoryCreated(created);
+        setValue("categoryId", created.id);
+      }}
+    />
+    </>
   );
 }
 
@@ -354,6 +407,8 @@ export function ExpenseDialog({
   defaultCurrency,
   bankAccounts,
   creditCards,
+  categories,
+  onCategoryCreated,
   onSaved,
   onBalanceSync,
 }: {
@@ -363,6 +418,8 @@ export function ExpenseDialog({
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
+  categories: CategoryRow[];
+  onCategoryCreated: (category: CategoryRow) => void;
   onSaved: (expense: ExpenseDialogExpense) => void;
   onBalanceSync: (sync: BalanceSync) => void;
 }) {
@@ -386,6 +443,8 @@ export function ExpenseDialog({
             defaultCurrency={defaultCurrency}
             bankAccounts={bankAccounts}
             creditCards={creditCards}
+            categories={categories}
+            onCategoryCreated={onCategoryCreated}
             onBalanceSync={onBalanceSync}
             onSaved={(saved) => {
               onSaved(saved);

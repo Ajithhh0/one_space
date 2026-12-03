@@ -7,7 +7,7 @@ export type ExportableTransaction = {
   type: "EXPENSE" | "INCOME";
   amount: number;
   currency: string;
-  category: string;
+  category: { name: string } | null;
   paymentSource: PaymentSource;
   bankAccount: { name: string } | null;
   creditCard: { name: string } | null;
@@ -51,7 +51,7 @@ export function exportTransactionsToExcel(
     return {
       Date: format(t.date, "yyyy-MM-dd"),
       Type: t.type === "INCOME" ? "Income" : "Expense",
-      Category: t.category,
+      Category: t.category?.name ?? "Uncategorized",
       "Payment method": paymentSourceLabel(t),
       Note: t.note ?? "",
       Amount: t.amount,

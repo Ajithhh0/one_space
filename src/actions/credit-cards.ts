@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
+import { creditCardBillCategoryPrefix } from "@/lib/default-categories";
 import {
   creditCardSchema,
   creditCardEmiSchema,
@@ -32,7 +33,16 @@ export async function createCreditCard(input: CreditCardInput) {
   const userId = await requireUserId();
   const data = creditCardSchema.parse(input);
 
-  const card = await prisma.creditCard.create({ data: { ...data, userId }, include: { emis: true } });
+  const card = await prisma.$transaction(async (tx) => {
+    const created = await tx.creditCard.create({ data: { ...data, userId }, include: { emis: true } });
+    const name = `${creditCardBillCategoryPrefix}${created.name}`;
+    await tx.category.upsert({
+      where: { userId_type_name: { userId, type: "EXPENSE", name } },
+      update: { creditCardId: created.id },
+      create: { userId, type: "EXPENSE", name, creditCardId: created.id },
+    });
+    return created;
+  });
   revalidatePath(PATH);
   return { ...serializeCard(card), emis: card.emis.map(serializeEmi) };
 }
@@ -41,7 +51,14 @@ export async function updateCreditCard(id: string, input: CreditCardInput) {
   const userId = await requireUserId();
   const data = creditCardSchema.parse(input);
 
-  const card = await prisma.creditCard.update({ where: { id, userId }, data });
+  const card = await prisma.$transaction(async (tx) => {
+    const updated = await tx.creditCard.update({ where: { id, userId }, data });
+    await tx.category.updateMany({
+      where: { creditCardId: id },
+      data: { name: `${creditCardBillCategoryPrefix}${updated.name}` },
+    });
+    return updated;
+  });
   revalidatePath(PATH);
   return serializeCard(card);
 }

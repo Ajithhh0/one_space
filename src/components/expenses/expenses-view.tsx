@@ -27,6 +27,7 @@ import {
 } from "@/components/expenses/expense-dialog";
 import { exportTransactionsToExcel } from "@/lib/export-transactions";
 import type { BalanceSync } from "@/actions/expenses";
+import type { CategoryRow } from "@/components/categories/categories-view";
 
 type Expense = ExpenseDialogExpense;
 
@@ -58,12 +59,16 @@ export function ExpensesView({
   defaultCurrency,
   bankAccounts,
   creditCards,
+  categories,
+  onCategoryCreated,
   onBalanceSync,
 }: {
   expenses: Expense[];
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
   creditCards: PaymentOption[];
+  categories: CategoryRow[];
+  onCategoryCreated: (category: CategoryRow) => void;
   onBalanceSync: (sync: BalanceSync) => void;
 }) {
   const [expenses, setExpenses] = useState(initialExpenses);
@@ -103,7 +108,8 @@ export function ExpensesView({
     const totals = new Map<string, number>();
     for (const e of periodTransactions) {
       if (e.type !== "EXPENSE") continue;
-      totals.set(e.category, (totals.get(e.category) ?? 0) + e.amount);
+      const name = e.category?.name ?? "Uncategorized";
+      totals.set(name, (totals.get(name) ?? 0) + e.amount);
     }
     return Array.from(totals, ([category, total]) => ({ category, total })).sort(
       (a, b) => b.total - a.total,
@@ -281,6 +287,8 @@ export function ExpensesView({
         defaultCurrency={defaultCurrency}
         bankAccounts={bankAccounts}
         creditCards={creditCards}
+        categories={categories}
+        onCategoryCreated={onCategoryCreated}
         onSaved={handleSaved}
         onBalanceSync={onBalanceSync}
       />
