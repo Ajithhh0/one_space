@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { CreditCard as CreditCardIcon, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -30,13 +30,14 @@ export type CreditCardRow = {
 };
 
 export function CreditCardsView({
-  cards: initialCards,
+  cards,
+  onCardsChange: setCards,
   defaultCurrency,
 }: {
   cards: CreditCardRow[];
+  onCardsChange: Dispatch<SetStateAction<CreditCardRow[]>>;
   defaultCurrency: string;
 }) {
-  const [cards, setCards] = useState(initialCards);
   const [cardDialogOpen, setCardDialogOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<CreditCardRow | null>(null);
   const [deletingCard, setDeletingCard] = useState<CreditCardRow | null>(null);

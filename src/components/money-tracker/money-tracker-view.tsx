@@ -32,7 +32,7 @@ export function MoneyTrackerView({
   defaultCurrency,
   cashBalance: initialCashBalance,
   bankAccounts: initialBankAccounts,
-  creditCards,
+  creditCards: initialCreditCards,
   loans,
   categories: initialCategories,
 }: {
@@ -49,6 +49,7 @@ export function MoneyTrackerView({
   const [bankAccounts, setBankAccounts] = useState(initialBankAccounts);
   const [cashBalance, setCashBalance] = useState(initialCashBalance);
   const [categories, setCategories] = useState(initialCategories);
+  const [creditCards, setCreditCards] = useState(initialCreditCards);
 
   function handleBalanceSync(sync: BalanceSync) {
     if (sync.cashBalance !== undefined) setCashBalance(sync.cashBalance);
@@ -114,7 +115,11 @@ export function MoneyTrackerView({
         />
       )}
       {section === "credit-cards" && (
-        <CreditCardsView cards={creditCards} defaultCurrency={defaultCurrency} />
+        <CreditCardsView
+          cards={creditCards}
+          onCardsChange={setCreditCards}
+          defaultCurrency={defaultCurrency}
+        />
       )}
       {section === "loans" && <LoansView loans={loans} defaultCurrency={defaultCurrency} />}
       {section === "categories" && (
