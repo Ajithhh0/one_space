@@ -78,7 +78,9 @@ Open **http://localhost:3000** in your browser.
 2. Since SMTP isn't configured, check your **terminal** — the verification
    link will be printed there. Copy it into your browser to verify.
 3. Log in, and you'll land on the dashboard. Try creating a note, a to-do,
-   and an expense.
+   a grocery list, and a transaction in **Money Tracker** (add a bank
+   account/credit card/loan first if you want to log a transaction against
+   one instead of cash).
 4. Toggle light/dark mode with the icon in the top bar.
 
 ## Troubleshooting

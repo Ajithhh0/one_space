@@ -1,13 +1,19 @@
 # One Space
 
-Notes, to-dos and expenses in one place — synced securely across every device
-you sign into. Open source, self-hostable, and built with Next.js.
+Notes, to-dos, grocery lists, and money tracking in one place — synced
+securely across every device you sign into. Open source, self-hostable, and
+built with Next.js.
 
 ## Features
 
 - **Notes** — markdown content, color tags, pinning, search
 - **To-dos** — priorities, due dates, active/completed filters
-- **Expenses** — categorized spending with a live breakdown chart
+- **Grocery lists** — add items and check them off while shopping
+- **Money Tracker** — income/expense log with a live breakdown chart; bank
+  accounts, credit cards (with EMI tracking), and loans as selectable payment
+  sources with real balance sync; per-user custom categories (seeded with a
+  standard list, freely editable) with optional monthly budgets and overspend
+  warnings
 - **Auth** — email/password (bcrypt-hashed, email-verified) or Google/GitHub OAuth, via [Auth.js](https://authjs.dev)
 - **Sync** — everything lives in your own Postgres database, so any device you log into sees the same data
 - Modern, responsive UI (Tailwind CSS + shadcn/ui) with light/dark mode and PWA installability
@@ -82,9 +88,15 @@ src/
   auth.ts              Auth.js config (providers, callbacks)
   auth.config.ts        edge-safe subset used by the proxy/middleware
   proxy.ts              route protection for /dashboard
-  actions/              Server Actions (notes, todos, expenses, auth, profile)
-  components/            UI components, grouped by feature
-  lib/                   Prisma client, validation schemas, mailer, rate limiter
+  actions/              Server Actions — notes, todos, grocery, auth, profile,
+                         cash-balance, bank-accounts, credit-cards, loans,
+                         categories, expenses
+  components/            UI components, grouped by feature (notes, todos,
+                         grocery, money-tracker + its bank-accounts/
+                         credit-cards/loans/categories/expenses sub-areas,
+                         settings, auth, layout, ui)
+  lib/                   Prisma client, validation schemas, mailer, rate
+                         limiter, default categories
 prisma/schema.prisma      data model
 ```
 
