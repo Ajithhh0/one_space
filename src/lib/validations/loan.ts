@@ -7,6 +7,7 @@ export const loanSchema = z
     emiAmount: z.number().positive("EMI amount must be greater than 0").max(1_000_000_000),
     totalMonths: z.number().int().positive("Tenure must be at least 1 month").max(600),
     monthsRemaining: z.number().int().min(0).max(600),
+    totalPaid: z.number().min(0, "Can't be negative").max(1_000_000_000),
     currency: z.string().trim().toUpperCase().length(3, "Use a 3-letter currency code, e.g. USD"),
   })
   .refine((data) => data.monthsRemaining <= data.totalMonths, {

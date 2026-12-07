@@ -33,7 +33,7 @@ export function MoneyTrackerView({
   cashBalance: initialCashBalance,
   bankAccounts: initialBankAccounts,
   creditCards: initialCreditCards,
-  loans,
+  loans: initialLoans,
   categories: initialCategories,
 }: {
   expenses: ExpenseDialogExpense[];
@@ -50,6 +50,7 @@ export function MoneyTrackerView({
   const [cashBalance, setCashBalance] = useState(initialCashBalance);
   const [categories, setCategories] = useState(initialCategories);
   const [creditCards, setCreditCards] = useState(initialCreditCards);
+  const [loans, setLoans] = useState(initialLoans);
 
   function handleBalanceSync(sync: BalanceSync) {
     if (sync.cashBalance !== undefined) setCashBalance(sync.cashBalance);
@@ -58,6 +59,14 @@ export function MoneyTrackerView({
         prev.map((a) => {
           const match = sync.bankAccounts.find((b) => b.id === a.id);
           return match ? { ...a, balance: match.balance } : a;
+        }),
+      );
+    }
+    if (sync.loans.length > 0) {
+      setLoans((prev) =>
+        prev.map((l) => {
+          const match = sync.loans.find((s) => s.id === l.id);
+          return match ? { ...l, totalPaid: match.totalPaid, monthsRemaining: match.monthsRemaining } : l;
         }),
       );
     }
@@ -121,7 +130,9 @@ export function MoneyTrackerView({
           defaultCurrency={defaultCurrency}
         />
       )}
-      {section === "loans" && <LoansView loans={loans} defaultCurrency={defaultCurrency} />}
+      {section === "loans" && (
+        <LoansView loans={loans} onLoansChange={setLoans} defaultCurrency={defaultCurrency} />
+      )}
       {section === "categories" && (
         <CategoriesView
           categories={categories}

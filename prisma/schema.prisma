@@ -153,6 +153,11 @@ model Expense {
   paymentSource PaymentSource   @default(CASH)
   bankAccountId String?
   creditCardId  String?
+  /// True if this expense was the one that counted toward its linked
+  /// loan's `monthsRemaining` (the first payment logged against that loan
+  /// in its calendar month) — lets editing/deleting it reverse exactly
+  /// that effect rather than re-deriving it from scratch.
+  loanEmiCounted Boolean        @default(false)
   note          String?
   date          DateTime        @default(now())
   createdAt     DateTime        @default(now())
@@ -250,16 +255,25 @@ model CreditCardEmi {
 }
 
 model Loan {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   userId          String
   name            String
-  principal       Decimal  @db.Decimal(14, 2)
-  emiAmount       Decimal  @db.Decimal(14, 2)
+  principal       Decimal   @db.Decimal(14, 2)
+  emiAmount       Decimal   @db.Decimal(14, 2)
   totalMonths     Int
   monthsRemaining Int
-  currency        String   @default("USD")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  /// Actual amount paid so far, built up from expenses logged against this
+  /// loan's category (seeded from `emiAmount * monthsAlreadyPaid` when the
+  /// loan is created, so it starts meaningful even before any transaction
+  /// is logged).
+  totalPaid       Decimal   @default(0) @db.Decimal(14, 2)
+  /// Calendar month (stored as that month's first day) of the last expense
+  /// that counted toward `monthsRemaining` — a second payment in the same
+  /// month still adds to `totalPaid` but doesn't count again.
+  lastEmiMonth    DateTime?
+  currency        String    @default("USD")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category?

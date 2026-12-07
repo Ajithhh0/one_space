@@ -47,6 +47,7 @@ export default async function MoneyTrackerPage() {
     ...l,
     principal: Number(l.principal),
     emiAmount: Number(l.emiAmount),
+    totalPaid: Number(l.totalPaid),
   }));
   const categories = categoryRows.map((c) => ({
     ...c,

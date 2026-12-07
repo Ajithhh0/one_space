@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isSameMonth, startOfMonth } from "date-fns";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
@@ -24,11 +25,16 @@ type BalanceAffecting = {
 };
 
 /** What a single balance-affecting operation changed, for the client to sync without a refetch. */
-type BalanceDelta = { cashBalance?: number; bankAccount?: { id: string; balance: number } };
+type BalanceDelta = {
+  cashBalance?: number;
+  bankAccount?: { id: string; balance: number };
+  loan?: { id: string; totalPaid: number; monthsRemaining: number };
+};
 
 export type BalanceSync = {
   cashBalance?: number;
   bankAccounts: { id: string; balance: number }[];
+  loans: { id: string; totalPaid: number; monthsRemaining: number }[];
 };
 
 function serialize<T extends { amount: unknown }>(expense: T) {
@@ -87,15 +93,113 @@ async function applyBalanceEffect(
   return {};
 }
 
-/** Later deltas win when they touch the same account — they ran after the earlier ones. */
+type LoanAffecting = {
+  type: "EXPENSE" | "INCOME";
+  amount: unknown;
+  categoryId: string | null;
+  date: Date;
+  loanEmiCounted: boolean;
+};
+
+/**
+ * Keeps a loan's `totalPaid`/`monthsRemaining` in sync with expenses logged
+ * against its auto-synced "Loan: X" category. Every matching expense adds
+ * its amount to `totalPaid`; only the first one in a given calendar month
+ * also counts toward `monthsRemaining` — a second payment the same month
+ * still adds to the total but doesn't advance the tenure again.
+ *
+ * `sign` is 1 to apply a transaction's effect, -1 to reverse it (before
+ * re-applying an edit, or on delete), using the expense's own stored
+ * `loanEmiCounted` flag so the reversal is exact rather than re-derived.
+ * `counted` in the result is the `loanEmiCounted` value the caller should
+ * persist on the expense row when applying (sign 1); meaningless when
+ * reversing. `delta` carries the loan's new totals for the client to sync
+ * without a refetch, same as a bank balance change.
+ *
+ * Known limitation: reversing a counted expense resets `lastEmiMonth` to
+ * null rather than checking for another same-month payment to promote —
+ * two payments to the same loan in one month, with the first (counted) one
+ * later deleted, will under-count that month until a new payment is logged.
+ */
+async function applyLoanEffect(
+  tx: Tx,
+  expense: LoanAffecting,
+  sign: 1 | -1,
+): Promise<{ delta: BalanceDelta; counted: boolean }> {
+  if (expense.type !== "EXPENSE" || !expense.categoryId) return { delta: {}, counted: false };
+
+  const category = await tx.category.findUnique({
+    where: { id: expense.categoryId },
+    select: { loanId: true },
+  });
+  if (!category?.loanId) return { delta: {}, counted: false };
+
+  const loan = await tx.loan.findUnique({ where: { id: category.loanId } });
+  if (!loan) return { delta: {}, counted: false };
+
+  const amount = Number(expense.amount);
+
+  if (sign === 1) {
+    const isFirstThisMonth = !loan.lastEmiMonth || !isSameMonth(loan.lastEmiMonth, expense.date);
+    const updated = await tx.loan.update({
+      where: { id: loan.id },
+      data: {
+        totalPaid: Number(loan.totalPaid) + amount,
+        monthsRemaining: isFirstThisMonth
+          ? Math.max(0, loan.monthsRemaining - 1)
+          : loan.monthsRemaining,
+        lastEmiMonth: isFirstThisMonth ? startOfMonth(expense.date) : loan.lastEmiMonth,
+      },
+    });
+    return {
+      delta: {
+        loan: {
+          id: updated.id,
+          totalPaid: Number(updated.totalPaid),
+          monthsRemaining: updated.monthsRemaining,
+        },
+      },
+      counted: isFirstThisMonth,
+    };
+  }
+
+  const updated = await tx.loan.update({
+    where: { id: loan.id },
+    data: {
+      totalPaid: Number(loan.totalPaid) - amount,
+      monthsRemaining: expense.loanEmiCounted
+        ? Math.min(loan.totalMonths, loan.monthsRemaining + 1)
+        : loan.monthsRemaining,
+      lastEmiMonth: expense.loanEmiCounted ? null : loan.lastEmiMonth,
+    },
+  });
+  return {
+    delta: {
+      loan: {
+        id: updated.id,
+        totalPaid: Number(updated.totalPaid),
+        monthsRemaining: updated.monthsRemaining,
+      },
+    },
+    counted: false,
+  };
+}
+
+/** Later deltas win when they touch the same account/loan — they ran after the earlier ones. */
 function mergeBalanceDeltas(...deltas: BalanceDelta[]): BalanceSync {
   let cashBalance: number | undefined;
   const bankAccounts = new Map<string, number>();
+  const loans = new Map<string, { totalPaid: number; monthsRemaining: number }>();
   for (const d of deltas) {
     if (d.cashBalance !== undefined) cashBalance = d.cashBalance;
     if (d.bankAccount) bankAccounts.set(d.bankAccount.id, d.bankAccount.balance);
+    if (d.loan) loans.set(d.loan.id, { totalPaid: d.loan.totalPaid, monthsRemaining: d.loan.monthsRemaining });
   }
-  return { cashBalance, bankAccounts: Array.from(bankAccounts, ([id, balance]) => ({ id, balance })) };
+  return {
+    cashBalance,
+    bankAccounts: Array.from(bankAccounts, ([id, balance]) => ({ id, balance })),
+    loans: Array.from(loans, ([id, l]) => ({ id, ...l })),
+  };
 }
 
 export async function createExpense(input: ExpenseInput) {
@@ -105,7 +209,15 @@ export async function createExpense(input: ExpenseInput) {
   const { expense, balanceSync } = await prisma.$transaction(async (tx) => {
     const created = await tx.expense.create({ data: { ...data, userId }, include });
     const delta = await applyBalanceEffect(tx, created, userId, 1);
-    return { expense: created, balanceSync: mergeBalanceDeltas(delta) };
+    const loan = await applyLoanEffect(tx, created, 1);
+    const final = loan.counted
+      ? await tx.expense.update({
+          where: { id: created.id },
+          data: { loanEmiCounted: true },
+          include,
+        })
+      : created;
+    return { expense: final, balanceSync: mergeBalanceDeltas(delta, loan.delta) };
   });
   revalidatePath(PATH);
   return { expense: serialize(expense), balanceSync };
@@ -120,9 +232,24 @@ export async function updateExpense(id: string, input: ExpenseInput) {
     if (!existing) throw new Error("Expense not found");
 
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
+    const revertedLoan = await applyLoanEffect(tx, existing, -1);
+
     const updated = await tx.expense.update({ where: { id, userId }, data, include });
     const applied = await applyBalanceEffect(tx, updated, userId, 1);
-    return { expense: updated, balanceSync: mergeBalanceDeltas(reverted, applied) };
+    const appliedLoan = await applyLoanEffect(tx, updated, 1);
+    const final =
+      appliedLoan.counted !== updated.loanEmiCounted
+        ? await tx.expense.update({
+            where: { id, userId },
+            data: { loanEmiCounted: appliedLoan.counted },
+            include,
+          })
+        : updated;
+
+    return {
+      expense: final,
+      balanceSync: mergeBalanceDeltas(reverted, revertedLoan.delta, applied, appliedLoan.delta),
+    };
   });
   revalidatePath(PATH);
   return { expense: serialize(expense), balanceSync };
@@ -137,7 +264,8 @@ export async function deleteExpense(id: string) {
 
     await tx.expense.delete({ where: { id, userId } });
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
-    return mergeBalanceDeltas(reverted);
+    const revertedLoan = await applyLoanEffect(tx, existing, -1);
+    return mergeBalanceDeltas(reverted, revertedLoan.delta);
   });
   revalidatePath(PATH);
   return balanceSync;

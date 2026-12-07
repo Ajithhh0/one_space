@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { HandCoins, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,17 +18,20 @@ export type LoanRow = {
   emiAmount: number;
   totalMonths: number;
   monthsRemaining: number;
+  /** Actual amount paid so far — kept live by expenses logged against this loan's category. */
+  totalPaid: number;
   currency: string;
 };
 
 export function LoansView({
-  loans: initialLoans,
+  loans,
+  onLoansChange: setLoans,
   defaultCurrency,
 }: {
   loans: LoanRow[];
+  onLoansChange: Dispatch<SetStateAction<LoanRow[]>>;
   defaultCurrency: string;
 }) {
-  const [loans, setLoans] = useState(initialLoans);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<LoanRow | null>(null);
   const [deleting, setDeleting] = useState<LoanRow | null>(null);
@@ -70,7 +73,6 @@ export function LoansView({
           {loans.map((loan) => {
             const paidMonths = loan.totalMonths - loan.monthsRemaining;
             const paidPct = (paidMonths / loan.totalMonths) * 100;
-            const outstandingEstimate = loan.emiAmount * loan.monthsRemaining;
 
             return (
               <Card key={loan.id}>
@@ -99,20 +101,28 @@ export function LoansView({
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-4">
                   <div>
                     <p className="text-2xl font-bold tracking-tight">
-                      {loan.currency} {outstandingEstimate.toFixed(2)}
+                      {loan.currency} {loan.principal.toFixed(2)}
                     </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      estimated outstanding · principal {loan.currency} {loan.principal.toFixed(2)}
-                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">principal</p>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {loan.currency} {loan.emiAmount.toFixed(2)}/mo · {paidMonths} of{" "}
-                    {loan.totalMonths} months paid
-                  </p>
-                  <Progress value={paidPct} />
+
+                  <div className="glass rounded-lg px-3 py-2">
+                    <p className="text-sm font-semibold">
+                      {loan.currency} {loan.totalPaid.toFixed(2)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">paid so far</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      {loan.currency} {loan.emiAmount.toFixed(2)}/mo · {paidMonths} of{" "}
+                      {loan.totalMonths} months paid
+                    </p>
+                    <Progress value={paidPct} />
+                  </div>
                 </CardContent>
               </Card>
             );

@@ -41,6 +41,7 @@ function LoanForm({
           emiAmount: loan.emiAmount,
           totalMonths: loan.totalMonths,
           monthsRemaining: loan.monthsRemaining,
+          totalPaid: loan.totalPaid,
           currency: loan.currency,
         }
       : {
@@ -49,6 +50,7 @@ function LoanForm({
           emiAmount: 0,
           totalMonths: 1,
           monthsRemaining: 1,
+          totalPaid: 0,
           currency: defaultCurrency,
         },
   });
@@ -137,6 +139,22 @@ function LoanForm({
             <p className="text-sm text-destructive">{errors.monthsRemaining.message}</p>
           )}
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="totalPaid">Already paid</Label>
+        <Input
+          id="totalPaid"
+          type="number"
+          step="0.01"
+          min="0"
+          {...register("totalPaid", { valueAsNumber: true })}
+        />
+        <p className="text-sm text-muted-foreground">
+          How much you&apos;ve paid toward this loan so far — before you started tracking it here,
+          if at all. Leave at 0 for a brand-new loan.
+        </p>
+        {errors.totalPaid && <p className="text-sm text-destructive">{errors.totalPaid.message}</p>}
       </div>
 
       <DialogFooter>

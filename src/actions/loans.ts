@@ -9,8 +9,15 @@ import { loanSchema, type LoanInput } from "@/lib/validations/loan";
 
 const PATH = "/dashboard/money-tracker";
 
-function serialize<T extends { principal: unknown; emiAmount: unknown }>(loan: T) {
-  return { ...loan, principal: Number(loan.principal), emiAmount: Number(loan.emiAmount) };
+function serialize<T extends { principal: unknown; emiAmount: unknown; totalPaid: unknown }>(
+  loan: T,
+) {
+  return {
+    ...loan,
+    principal: Number(loan.principal),
+    emiAmount: Number(loan.emiAmount),
+    totalPaid: Number(loan.totalPaid),
+  };
 }
 
 export async function createLoan(input: LoanInput) {
