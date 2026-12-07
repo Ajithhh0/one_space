@@ -5,6 +5,7 @@ import { requireUserId } from "@/lib/session";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { CurrencyForm } from "@/components/settings/currency-form";
+import { InstallAppCard } from "@/components/settings/install-app-card";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 
 const providerLabels: Record<string, string> = {
@@ -62,6 +63,19 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Install app</CardTitle>
+          <CardDescription>
+            Add One Space to your home screen for a faster, full-screen experience on your phone
+            or tablet.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <InstallAppCard />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

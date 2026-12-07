@@ -1,21 +1,29 @@
 {
   "name": "One Space",
   "short_name": "One Space",
-  "description": "Notes, to-dos and expenses in one place, synced across your devices.",
+  "description": "Notes, to-dos, grocery lists and money tracking in one place, synced across your devices.",
   "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#0d0d0d",
   "theme_color": "#000000",
   "icons": [
     {
-      "src": "/one_space_logo.png",
-      "sizes": "499x500",
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/one_space_logo.png",
-      "sizes": "499x500",
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
