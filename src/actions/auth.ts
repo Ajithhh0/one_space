@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { randomToken } from "@/lib/tokens";
 import { rateLimit } from "@/lib/rate-limit";
@@ -36,6 +37,7 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
   const { name, email, password } = parsed.data;
+  const genericMessage = "Check your inbox to verify your email and finish setting up your account.";
 
   const ip = await clientKey();
   if (!rateLimit(`register:${ip}`, 8).success || !rateLimit(`register:${email}`, 5).success) {
@@ -45,23 +47,30 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     // Don't reveal whether the account exists — behave like it worked.
-    return {
-      success: true,
-      message: "Check your inbox to verify your email and finish setting up your account.",
-    };
+    return { success: true, message: genericMessage };
   }
 
   const passwordHash = await hashPassword(password);
-  const user = await prisma.user.create({
-    data: { name, email, password: passwordHash },
-  });
+
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: { name, email, password: passwordHash },
+    });
+  } catch (err) {
+    // Two concurrent signups for the same email can both pass the
+    // findUnique check above before either commits — the DB's unique
+    // constraint on email is what actually prevents the duplicate; this
+    // just keeps the response generic instead of surfacing a raw DB error.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { success: true, message: genericMessage };
+    }
+    throw err;
+  }
 
   await issueVerificationToken(user.id, email);
 
-  return {
-    success: true,
-    message: "Check your inbox to verify your email and finish setting up your account.",
-  };
+  return { success: true, message: genericMessage };
 }
 
 async function issueVerificationToken(userId: string, email: string) {
