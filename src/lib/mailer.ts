@@ -1,17 +1,15 @@
 import nodemailer from "nodemailer";
 
-const smtpHost = process.env.SMTP_HOST;
-const from = process.env.EMAIL_FROM || "One Space <onboarding@example.com>";
-const APP_URL = process.env.APP_URL || "http://localhost:3000";
+import { env } from "@/lib/env";
 
-const transporter = smtpHost
+const APP_URL = env.APP_URL;
+
+const transporter = env.SMTP_HOST
   ? nodemailer.createTransport({
-      host: smtpHost,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: Number(process.env.SMTP_PORT) === 465,
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
-        : undefined,
+      host: env.SMTP_HOST,
+      port: Number(env.SMTP_PORT) || 587,
+      secure: Number(env.SMTP_PORT) === 465,
+      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
     })
   : null;
 
@@ -36,7 +34,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailInput) {
     return;
   }
 
-  await transporter.sendMail({ from, to, subject, html, text });
+  await transporter.sendMail({ from: env.EMAIL_FROM, to, subject, html, text });
 }
 
 function emailShell(heading: string, bodyHtml: string) {

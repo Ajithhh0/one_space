@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { env } from "@/lib/env";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { randomToken } from "@/lib/tokens";
 import { rateLimit } from "@/lib/rate-limit";
@@ -22,7 +23,7 @@ import {
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const RESET_TTL_MS = 60 * 60 * 1000; // 1h
-const APP_URL = process.env.APP_URL || "http://localhost:3000";
+const APP_URL = env.APP_URL;
 
 async function clientKey() {
   const h = await headers();
