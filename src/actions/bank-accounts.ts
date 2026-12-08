@@ -3,15 +3,11 @@
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
 import { requireUserId } from "@/lib/session";
+import { isNotFoundError } from "@/lib/prisma-errors";
 import { bankAccountSchema, type BankAccountInput } from "@/lib/validations/bank-account";
 
 const PATH = "/dashboard/money-tracker";
-
-function isNotFoundError(err: unknown) {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025";
-}
 
 function serialize<T extends { balance: unknown }>(account: T) {
   return { ...account, balance: Number(account.balance) };

@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
 import { requireUserId } from "@/lib/session";
+import { isDuplicateError } from "@/lib/prisma-errors";
 import { defaultExpenseCategories, defaultIncomeCategories } from "@/lib/default-categories";
 import {
   categorySchema,
@@ -26,10 +26,6 @@ const select = {
 
 function serialize<T extends { budget: unknown }>(category: T) {
   return { ...category, budget: category.budget === null ? null : Number(category.budget) };
-}
-
-function isDuplicateNameError(err: unknown) {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }
 
 /** Seeds the standard category list for a user who doesn't have any yet. Safe to call on every page load. */
@@ -59,7 +55,7 @@ export async function createCategory(input: CategoryInput) {
     revalidatePath(PATH);
     return serialize(category);
   } catch (err) {
-    if (isDuplicateNameError(err)) throw new Error(`"${data.name}" already exists`);
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;
   }
 }
@@ -82,7 +78,7 @@ export async function updateCategory(id: string, input: UpdateCategoryInput) {
     revalidatePath(PATH);
     return serialize(category);
   } catch (err) {
-    if (isDuplicateNameError(err)) throw new Error(`"${data.name}" already exists`);
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;
   }
 }

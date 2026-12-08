@@ -3,16 +3,12 @@
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
 import { requireUserId } from "@/lib/session";
+import { isNotFoundError } from "@/lib/prisma-errors";
 import { loanCategoryPrefix } from "@/lib/default-categories";
 import { loanSchema, type LoanInput } from "@/lib/validations/loan";
 
 const PATH = "/dashboard/money-tracker";
-
-function isNotFoundError(err: unknown) {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025";
-}
 
 function serialize<T extends { principal: unknown; emiAmount: unknown; totalPaid: unknown }>(
   loan: T,
