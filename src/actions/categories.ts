@@ -33,7 +33,8 @@ function isDuplicateNameError(err: unknown) {
 }
 
 /** Seeds the standard category list for a user who doesn't have any yet. Safe to call on every page load. */
-export async function ensureDefaultCategories(userId: string) {
+export async function ensureDefaultCategories() {
+  const userId = await requireUserId();
   const count = await prisma.category.count({ where: { userId } });
   if (count > 0) return;
 
@@ -42,6 +43,7 @@ export async function ensureDefaultCategories(userId: string) {
       ...defaultExpenseCategories.map((name) => ({ userId, type: "EXPENSE" as const, name })),
       ...defaultIncomeCategories.map((name) => ({ userId, type: "INCOME" as const, name })),
     ],
+    skipDuplicates: true,
   });
 }
 

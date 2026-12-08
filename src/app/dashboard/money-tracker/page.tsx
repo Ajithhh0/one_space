@@ -5,7 +5,7 @@ import { MoneyTrackerView } from "@/components/money-tracker/money-tracker-view"
 
 export default async function MoneyTrackerPage() {
   const userId = await requireUserId();
-  await ensureDefaultCategories(userId);
+  await ensureDefaultCategories();
 
   const [expenseRows, bankAccountRows, creditCardRows, loanRows, categoryRows, user] =
     await Promise.all([

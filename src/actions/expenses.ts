@@ -68,24 +68,18 @@ async function applyBalanceEffect(
   if (delta === 0) return {};
 
   if (expense.paymentSource === "CASH") {
-    const user = await tx.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { cashBalance: true },
-    });
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { cashBalance: Number(user.cashBalance) + delta },
+      data: { cashBalance: { increment: delta } },
       select: { cashBalance: true },
     });
     return { cashBalance: Number(updated.cashBalance) };
   }
 
   if (expense.paymentSource === "BANK_ACCOUNT" && expense.bankAccountId) {
-    const account = await tx.bankAccount.findUnique({ where: { id: expense.bankAccountId } });
-    if (!account) return {};
     const updated = await tx.bankAccount.update({
-      where: { id: expense.bankAccountId },
-      data: { balance: Number(account.balance) + delta },
+      where: { id: expense.bankAccountId, userId },
+      data: { balance: { increment: delta } },
     });
     return { bankAccount: { id: updated.id, balance: Number(updated.balance) } };
   }
@@ -124,17 +118,18 @@ type LoanAffecting = {
 async function applyLoanEffect(
   tx: Tx,
   expense: LoanAffecting,
+  userId: string,
   sign: 1 | -1,
 ): Promise<{ delta: BalanceDelta; counted: boolean }> {
   if (expense.type !== "EXPENSE" || !expense.categoryId) return { delta: {}, counted: false };
 
   const category = await tx.category.findUnique({
-    where: { id: expense.categoryId },
+    where: { id: expense.categoryId, userId },
     select: { loanId: true },
   });
   if (!category?.loanId) return { delta: {}, counted: false };
 
-  const loan = await tx.loan.findUnique({ where: { id: category.loanId } });
+  const loan = await tx.loan.findUnique({ where: { id: category.loanId, userId } });
   if (!loan) return { delta: {}, counted: false };
 
   const amount = Number(expense.amount);
@@ -144,7 +139,7 @@ async function applyLoanEffect(
     const updated = await tx.loan.update({
       where: { id: loan.id },
       data: {
-        totalPaid: Number(loan.totalPaid) + amount,
+        totalPaid: { increment: amount },
         monthsRemaining: isFirstThisMonth
           ? Math.max(0, loan.monthsRemaining - 1)
           : loan.monthsRemaining,
@@ -166,7 +161,7 @@ async function applyLoanEffect(
   const updated = await tx.loan.update({
     where: { id: loan.id },
     data: {
-      totalPaid: Number(loan.totalPaid) - amount,
+      totalPaid: { decrement: amount },
       monthsRemaining: expense.loanEmiCounted
         ? Math.min(loan.totalMonths, loan.monthsRemaining + 1)
         : loan.monthsRemaining,
@@ -202,14 +197,37 @@ function mergeBalanceDeltas(...deltas: BalanceDelta[]): BalanceSync {
   };
 }
 
+/**
+ * The IDs in `data` only exist as plain strings in `expenseSchema` — nothing
+ * about parsing confirms they belong to `userId`. Without this check, a
+ * caller could point an expense at another user's category/bank
+ * account/credit card and have `applyBalanceEffect`/`applyLoanEffect` mutate
+ * that stranger's balance or loan.
+ */
+async function verifyOwnership(tx: Tx, data: ReturnType<typeof normalize>, userId: string) {
+  const category = await tx.category.findFirst({ where: { id: data.categoryId, userId } });
+  if (!category) throw new Error("Category not found");
+
+  if (data.bankAccountId) {
+    const account = await tx.bankAccount.findFirst({ where: { id: data.bankAccountId, userId } });
+    if (!account) throw new Error("Bank account not found");
+  }
+
+  if (data.creditCardId) {
+    const card = await tx.creditCard.findFirst({ where: { id: data.creditCardId, userId } });
+    if (!card) throw new Error("Credit card not found");
+  }
+}
+
 export async function createExpense(input: ExpenseInput) {
   const userId = await requireUserId();
   const data = normalize(expenseSchema.parse(input));
 
   const { expense, balanceSync } = await prisma.$transaction(async (tx) => {
+    await verifyOwnership(tx, data, userId);
     const created = await tx.expense.create({ data: { ...data, userId }, include });
     const delta = await applyBalanceEffect(tx, created, userId, 1);
-    const loan = await applyLoanEffect(tx, created, 1);
+    const loan = await applyLoanEffect(tx, created, userId, 1);
     const final = loan.counted
       ? await tx.expense.update({
           where: { id: created.id },
@@ -231,12 +249,14 @@ export async function updateExpense(id: string, input: ExpenseInput) {
     const existing = await tx.expense.findFirst({ where: { id, userId } });
     if (!existing) throw new Error("Expense not found");
 
+    await verifyOwnership(tx, data, userId);
+
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
-    const revertedLoan = await applyLoanEffect(tx, existing, -1);
+    const revertedLoan = await applyLoanEffect(tx, existing, userId, -1);
 
     const updated = await tx.expense.update({ where: { id, userId }, data, include });
     const applied = await applyBalanceEffect(tx, updated, userId, 1);
-    const appliedLoan = await applyLoanEffect(tx, updated, 1);
+    const appliedLoan = await applyLoanEffect(tx, updated, userId, 1);
     const final =
       appliedLoan.counted !== updated.loanEmiCounted
         ? await tx.expense.update({
@@ -264,7 +284,7 @@ export async function deleteExpense(id: string) {
 
     await tx.expense.delete({ where: { id, userId } });
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
-    const revertedLoan = await applyLoanEffect(tx, existing, -1);
+    const revertedLoan = await applyLoanEffect(tx, existing, userId, -1);
     return mergeBalanceDeltas(reverted, revertedLoan.delta);
   });
   revalidatePath(PATH);
