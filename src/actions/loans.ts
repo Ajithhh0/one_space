@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
-import { isNotFoundError } from "@/lib/prisma-errors";
+import { isDuplicateError, isNotFoundError } from "@/lib/prisma-errors";
 import { loanCategoryPrefix } from "@/lib/default-categories";
 import { loanSchema, type LoanInput } from "@/lib/validations/loan";
 
@@ -25,18 +25,23 @@ export async function createLoan(input: LoanInput) {
   const userId = await requireUserId();
   const data = loanSchema.parse(input);
 
-  const loan = await prisma.$transaction(async (tx) => {
-    const created = await tx.loan.create({ data: { ...data, userId } });
-    const name = `${loanCategoryPrefix}${created.name}`;
-    await tx.category.upsert({
-      where: { userId_type_name: { userId, type: "EXPENSE", name } },
-      update: { loanId: created.id },
-      create: { userId, type: "EXPENSE", name, loanId: created.id },
+  try {
+    const loan = await prisma.$transaction(async (tx) => {
+      const created = await tx.loan.create({ data: { ...data, userId } });
+      const name = `${loanCategoryPrefix}${created.name}`;
+      await tx.category.upsert({
+        where: { userId_type_name: { userId, type: "EXPENSE", name } },
+        update: { loanId: created.id },
+        create: { userId, type: "EXPENSE", name, loanId: created.id },
+      });
+      return created;
     });
-    return created;
-  });
-  revalidatePath(PATH);
-  return serialize(loan);
+    revalidatePath(PATH);
+    return serialize(loan);
+  } catch (err) {
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
+    throw err;
+  }
 }
 
 export async function updateLoan(id: string, input: LoanInput) {
@@ -56,6 +61,7 @@ export async function updateLoan(id: string, input: LoanInput) {
     return serialize(loan);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("Loan not found");
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;
   }
 }

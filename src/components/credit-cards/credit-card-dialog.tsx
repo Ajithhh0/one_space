@@ -50,8 +50,8 @@ function CreditCardForm({
         toast.success("Card added");
         onSaved(saved);
       }
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
   }
 

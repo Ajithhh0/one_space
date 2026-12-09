@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
-import { isNotFoundError } from "@/lib/prisma-errors";
+import { isDuplicateError, isNotFoundError } from "@/lib/prisma-errors";
 import { bankAccountSchema, type BankAccountInput } from "@/lib/validations/bank-account";
 
 const PATH = "/dashboard/money-tracker";
@@ -17,9 +17,14 @@ export async function createBankAccount(input: BankAccountInput) {
   const userId = await requireUserId();
   const data = bankAccountSchema.parse(input);
 
-  const account = await prisma.bankAccount.create({ data: { ...data, userId } });
-  revalidatePath(PATH);
-  return serialize(account);
+  try {
+    const account = await prisma.bankAccount.create({ data: { ...data, userId } });
+    revalidatePath(PATH);
+    return serialize(account);
+  } catch (err) {
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
+    throw err;
+  }
 }
 
 export async function updateBankAccount(id: string, input: BankAccountInput) {
@@ -32,6 +37,7 @@ export async function updateBankAccount(id: string, input: BankAccountInput) {
     return serialize(account);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("Account not found");
+    if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
     throw err;
   }
 }

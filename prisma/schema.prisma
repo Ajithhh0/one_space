@@ -214,6 +214,7 @@ model BankAccount {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expenses Expense[]
 
+  @@unique([userId, name])
   @@index([userId])
 }
 
@@ -232,6 +233,7 @@ model CreditCard {
   emis     CreditCardEmi[]
   category Category?
 
+  @@unique([userId, name])
   @@index([userId])
 }
 
@@ -278,6 +280,7 @@ model Loan {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category?
 
+  @@unique([userId, name])
   @@index([userId])
 }
 
