@@ -31,13 +31,21 @@ function CreditCardForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreditCardInput>({
     resolver: zodResolver(creditCardSchema),
     defaultValues: card
-      ? { name: card.name, creditLimit: card.creditLimit, currency: card.currency }
-      : { name: "", creditLimit: null, currency: defaultCurrency },
+      ? {
+          name: card.name,
+          creditLimit: card.creditLimit,
+          availableCredit: card.availableCredit,
+          currency: card.currency,
+        }
+      : { name: "", creditLimit: null, availableCredit: null, currency: defaultCurrency },
   });
+
+  const creditLimit = watch("creditLimit");
 
   async function onSubmit(data: CreditCardInput) {
     try {
@@ -77,6 +85,28 @@ function CreditCardForm({
           <p className="text-sm text-destructive">{errors.creditLimit.message}</p>
         )}
       </div>
+
+      {creditLimit != null && (
+        <div className="space-y-2">
+          <Label htmlFor="availableCredit">Available credit</Label>
+          <Input
+            id="availableCredit"
+            type="number"
+            step="0.01"
+            placeholder={String(creditLimit)}
+            {...register("availableCredit", {
+              setValueAs: (v) => (v === "" ? null : Number(v)),
+            })}
+          />
+          <p className="text-sm text-muted-foreground">
+            How much credit is left on this card right now — updates automatically as you log
+            card purchases and bill payments. Leave blank for the full limit (nothing owed yet).
+          </p>
+          {errors.availableCredit && (
+            <p className="text-sm text-destructive">{errors.availableCredit.message}</p>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="currency">Currency</Label>

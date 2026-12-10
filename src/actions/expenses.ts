@@ -29,12 +29,16 @@ type BalanceDelta = {
   cashBalance?: number;
   bankAccount?: { id: string; balance: number };
   loan?: { id: string; totalPaid: number; monthsRemaining: number };
+  creditCardEmis?: { id: string; monthsRemaining: number; lastEmiMonth: Date | null }[];
+  creditCards?: { id: string; availableCredit: number | null }[];
 };
 
 export type BalanceSync = {
   cashBalance?: number;
   bankAccounts: { id: string; balance: number }[];
   loans: { id: string; totalPaid: number; monthsRemaining: number }[];
+  creditCardEmis: { id: string; monthsRemaining: number; lastEmiMonth: Date | null }[];
+  creditCards: { id: string; availableCredit: number | null }[];
 };
 
 function serialize<T extends { amount: unknown }>(expense: T) {
@@ -85,6 +89,66 @@ async function applyBalanceEffect(
   }
 
   return {};
+}
+
+type CreditCardBalanceAffecting = {
+  type: "EXPENSE" | "INCOME";
+  amount: unknown;
+  paymentSource: PaymentSource;
+  creditCardId: string | null;
+  categoryId: string | null;
+};
+
+/**
+ * Keeps each tracked credit card's `availableCredit` (only tracked when a
+ * `creditLimit` is set — untracked cards are skipped entirely) in sync with
+ * two independent triggers on an EXPENSE row: paying *with* the card
+ * (`paymentSource: "CREDIT_CARD"`) decreases it by the amount; paying the
+ * card's bill (an expense against its auto-synced "Card bill: X" category)
+ * increases it back. `sign` is 1 to apply, -1 to reverse. Income can't be
+ * paid into or via a card (enforced by `expenseSchema`), so only EXPENSE
+ * rows participate.
+ */
+async function applyCreditCardBalanceEffect(
+  tx: Tx,
+  expense: CreditCardBalanceAffecting,
+  userId: string,
+  sign: 1 | -1,
+): Promise<BalanceDelta> {
+  if (expense.type !== "EXPENSE") return {};
+  const amount = Number(expense.amount);
+
+  const netDeltaByCard = new Map<string, number>();
+  if (expense.paymentSource === "CREDIT_CARD" && expense.creditCardId) {
+    netDeltaByCard.set(expense.creditCardId, -sign * amount);
+  }
+  if (expense.categoryId) {
+    const category = await tx.category.findFirst({
+      where: { id: expense.categoryId, userId },
+      select: { creditCardId: true },
+    });
+    if (category?.creditCardId) {
+      const current = netDeltaByCard.get(category.creditCardId) ?? 0;
+      netDeltaByCard.set(category.creditCardId, current + sign * amount);
+    }
+  }
+
+  const deltas: { id: string; availableCredit: number | null }[] = [];
+  for (const [cardId, netDelta] of netDeltaByCard) {
+    if (netDelta === 0) continue;
+    const card = await tx.creditCard.findFirst({
+      where: { id: cardId, userId },
+      select: { availableCredit: true },
+    });
+    if (!card || card.availableCredit === null) continue; // not tracked
+    const updated = await tx.creditCard.update({
+      where: { id: cardId, userId },
+      data: { availableCredit: { increment: netDelta } },
+    });
+    deltas.push({ id: updated.id, availableCredit: Number(updated.availableCredit) });
+  }
+
+  return deltas.length > 0 ? { creditCards: deltas } : {};
 }
 
 type LoanAffecting = {
@@ -185,16 +249,102 @@ function mergeBalanceDeltas(...deltas: BalanceDelta[]): BalanceSync {
   let cashBalance: number | undefined;
   const bankAccounts = new Map<string, number>();
   const loans = new Map<string, { totalPaid: number; monthsRemaining: number }>();
+  const creditCardEmis = new Map<string, { monthsRemaining: number; lastEmiMonth: Date | null }>();
+  const creditCards = new Map<string, number | null>();
   for (const d of deltas) {
     if (d.cashBalance !== undefined) cashBalance = d.cashBalance;
     if (d.bankAccount) bankAccounts.set(d.bankAccount.id, d.bankAccount.balance);
     if (d.loan) loans.set(d.loan.id, { totalPaid: d.loan.totalPaid, monthsRemaining: d.loan.monthsRemaining });
+    if (d.creditCardEmis) {
+      for (const emi of d.creditCardEmis) {
+        creditCardEmis.set(emi.id, { monthsRemaining: emi.monthsRemaining, lastEmiMonth: emi.lastEmiMonth });
+      }
+    }
+    if (d.creditCards) {
+      for (const card of d.creditCards) creditCards.set(card.id, card.availableCredit);
+    }
   }
   return {
     cashBalance,
     bankAccounts: Array.from(bankAccounts, ([id, balance]) => ({ id, balance })),
     loans: Array.from(loans, ([id, l]) => ({ id, ...l })),
+    creditCardEmis: Array.from(creditCardEmis, ([id, e]) => ({ id, ...e })),
+    creditCards: Array.from(creditCards, ([id, availableCredit]) => ({ id, availableCredit })),
   };
+}
+
+type EmiAffecting = {
+  type: "EXPENSE" | "INCOME";
+  date: Date;
+  paidEmiIds: string[];
+};
+
+/**
+ * Keeps each selected credit card EMI's `monthsRemaining` in sync with a
+ * bill-payment expense's user-picked `paidEmiIds` — unlike loans, a card can
+ * carry several concurrent EMIs, so which one(s) a given payment covers
+ * can't be inferred from the category alone and has to be picked explicitly
+ * (see the "which EMIs does this cover?" prompt in the expense dialog).
+ *
+ * Only the first expense to mark a given EMI paid in a calendar month
+ * advances `monthsRemaining`; later ones in the same month are a no-op for
+ * that EMI (mirrors `applyLoanEffect`'s same-month rule). `sign` is 1 to
+ * apply, -1 to reverse (before re-applying an edit, or on delete) — on
+ * reverse, `expense.paidEmiIds` must be the expense's *previously stored*
+ * list, not the newly submitted one, so only EMIs this expense actually
+ * advanced get rolled back.
+ *
+ * Returns the ids that were actually counted (sign 1) so the caller can
+ * persist the true effect on the expense row rather than the raw selection.
+ */
+async function applyCreditCardEmiEffect(
+  tx: Tx,
+  expense: EmiAffecting,
+  userId: string,
+  sign: 1 | -1,
+): Promise<{ delta: BalanceDelta; counted: string[] }> {
+  if (expense.type !== "EXPENSE" || expense.paidEmiIds.length === 0) {
+    return { delta: {}, counted: [] };
+  }
+
+  const counted: string[] = [];
+  const emiDeltas: { id: string; monthsRemaining: number; lastEmiMonth: Date | null }[] = [];
+
+  for (const emiId of expense.paidEmiIds) {
+    const emi = await tx.creditCardEmi.findFirst({ where: { id: emiId, creditCard: { userId } } });
+    if (!emi) {
+      // Apply: a foreign/stale id slipped through — reject rather than
+      // silently ignore. Reverse: the EMI may have since been deleted;
+      // nothing left to roll back.
+      if (sign === 1) throw new Error("EMI not found");
+      continue;
+    }
+
+    if (sign === 1) {
+      const isFirstThisMonth = !emi.lastEmiMonth || !isSameMonth(emi.lastEmiMonth, expense.date);
+      if (!isFirstThisMonth) continue;
+      const updated = await tx.creditCardEmi.update({
+        where: { id: emi.id, creditCard: { userId } },
+        data: {
+          monthsRemaining: Math.max(0, emi.monthsRemaining - 1),
+          lastEmiMonth: startOfMonth(expense.date),
+        },
+      });
+      counted.push(updated.id);
+      emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
+    } else {
+      const updated = await tx.creditCardEmi.update({
+        where: { id: emi.id, creditCard: { userId } },
+        data: {
+          monthsRemaining: Math.min(emi.totalMonths, emi.monthsRemaining + 1),
+          lastEmiMonth: null,
+        },
+      });
+      emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
+    }
+  }
+
+  return { delta: emiDeltas.length > 0 ? { creditCardEmis: emiDeltas } : {}, counted };
 }
 
 /**
@@ -227,15 +377,22 @@ export async function createExpense(input: ExpenseInput) {
     await verifyOwnership(tx, data, userId);
     const created = await tx.expense.create({ data: { ...data, userId }, include });
     const delta = await applyBalanceEffect(tx, created, userId, 1);
+    const cardBalance = await applyCreditCardBalanceEffect(tx, created, userId, 1);
     const loan = await applyLoanEffect(tx, created, userId, 1);
-    const final = loan.counted
-      ? await tx.expense.update({
-          where: { id: created.id },
-          data: { loanEmiCounted: true },
-          include,
-        })
-      : created;
-    return { expense: final, balanceSync: mergeBalanceDeltas(delta, loan.delta) };
+    const emis = await applyCreditCardEmiEffect(tx, created, userId, 1);
+
+    const patch: { loanEmiCounted?: boolean; paidEmiIds?: string[] } = {};
+    if (loan.counted) patch.loanEmiCounted = true;
+    if (emis.counted.length !== data.paidEmiIds.length) patch.paidEmiIds = emis.counted;
+
+    const final =
+      Object.keys(patch).length > 0
+        ? await tx.expense.update({ where: { id: created.id }, data: patch, include })
+        : created;
+    return {
+      expense: final,
+      balanceSync: mergeBalanceDeltas(delta, cardBalance, loan.delta, emis.delta),
+    };
   });
   revalidatePath(PATH);
   return { expense: serialize(expense), balanceSync };
@@ -252,23 +409,37 @@ export async function updateExpense(id: string, input: ExpenseInput) {
     await verifyOwnership(tx, data, userId);
 
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
+    const revertedCardBalance = await applyCreditCardBalanceEffect(tx, existing, userId, -1);
     const revertedLoan = await applyLoanEffect(tx, existing, userId, -1);
+    const revertedEmis = await applyCreditCardEmiEffect(tx, existing, userId, -1);
 
     const updated = await tx.expense.update({ where: { id, userId }, data, include });
     const applied = await applyBalanceEffect(tx, updated, userId, 1);
+    const appliedCardBalance = await applyCreditCardBalanceEffect(tx, updated, userId, 1);
     const appliedLoan = await applyLoanEffect(tx, updated, userId, 1);
+    const appliedEmis = await applyCreditCardEmiEffect(tx, updated, userId, 1);
+
+    const patch: { loanEmiCounted?: boolean; paidEmiIds?: string[] } = {};
+    if (appliedLoan.counted !== updated.loanEmiCounted) patch.loanEmiCounted = appliedLoan.counted;
+    if (appliedEmis.counted.length !== data.paidEmiIds.length) patch.paidEmiIds = appliedEmis.counted;
+
     const final =
-      appliedLoan.counted !== updated.loanEmiCounted
-        ? await tx.expense.update({
-            where: { id, userId },
-            data: { loanEmiCounted: appliedLoan.counted },
-            include,
-          })
+      Object.keys(patch).length > 0
+        ? await tx.expense.update({ where: { id, userId }, data: patch, include })
         : updated;
 
     return {
       expense: final,
-      balanceSync: mergeBalanceDeltas(reverted, revertedLoan.delta, applied, appliedLoan.delta),
+      balanceSync: mergeBalanceDeltas(
+        reverted,
+        revertedCardBalance,
+        revertedLoan.delta,
+        revertedEmis.delta,
+        applied,
+        appliedCardBalance,
+        appliedLoan.delta,
+        appliedEmis.delta,
+      ),
     };
   });
   revalidatePath(PATH);
@@ -284,8 +455,10 @@ export async function deleteExpense(id: string) {
 
     await tx.expense.delete({ where: { id, userId } });
     const reverted = await applyBalanceEffect(tx, existing, userId, -1);
+    const revertedCardBalance = await applyCreditCardBalanceEffect(tx, existing, userId, -1);
     const revertedLoan = await applyLoanEffect(tx, existing, userId, -1);
-    return mergeBalanceDeltas(reverted, revertedLoan.delta);
+    const revertedEmis = await applyCreditCardEmiEffect(tx, existing, userId, -1);
+    return mergeBalanceDeltas(reverted, revertedCardBalance, revertedLoan.delta, revertedEmis.delta);
   });
   revalidatePath(PATH);
   return balanceSync;

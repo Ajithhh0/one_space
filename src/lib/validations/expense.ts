@@ -27,6 +27,8 @@ export const expenseSchema = z
     creditCardId: z.string().min(1).optional().nullable(),
     note: z.string().max(500).optional().nullable(),
     date: z.date(),
+    /** Credit card EMI ids this payment covers, from the "which EMIs does this cover?" prompt. */
+    paidEmiIds: z.array(z.string()),
   })
   .superRefine((data, ctx) => {
     if (data.paymentSource === "BANK_ACCOUNT" && !data.bankAccountId) {

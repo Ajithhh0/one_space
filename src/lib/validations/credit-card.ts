@@ -3,6 +3,8 @@ import { z } from "zod";
 export const creditCardSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
   creditLimit: z.number().positive("Limit must be greater than 0").max(1_000_000_000).optional().nullable(),
+  /** Only meaningful when `creditLimit` is set — ignored/cleared otherwise. */
+  availableCredit: z.number().max(1_000_000_000).optional().nullable(),
   currency: z.string().trim().toUpperCase().length(3, "Use a 3-letter currency code, e.g. USD"),
 });
 export type CreditCardInput = z.infer<typeof creditCardSchema>;

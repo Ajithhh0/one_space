@@ -158,6 +158,10 @@ model Expense {
   /// in its calendar month) — lets editing/deleting it reverse exactly
   /// that effect rather than re-deriving it from scratch.
   loanEmiCounted Boolean        @default(false)
+  /// Credit card EMI ids this expense counted a monthly installment toward
+  /// (user-picked in the "which EMIs does this bill cover?" prompt) — lets
+  /// editing/deleting it reverse exactly those effects.
+  paidEmiIds    String[]        @default([])
   note          String?
   date          DateTime        @default(now())
   createdAt     DateTime        @default(now())
@@ -224,6 +228,10 @@ model CreditCard {
   name        String
   /// Optional credit limit; left unset if the user doesn't want to track it.
   creditLimit Decimal? @db.Decimal(14, 2)
+  /// Running available credit — only tracked when `creditLimit` is set (null
+  /// otherwise). Decreases when this card is the payment source for an
+  /// expense, increases when an expense is logged against its bill category.
+  availableCredit Decimal? @db.Decimal(14, 2)
   currency    String   @default("USD")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -248,6 +256,10 @@ model CreditCardEmi {
   monthlyAmount   Decimal  @db.Decimal(14, 2)
   totalMonths     Int
   monthsRemaining Int
+  /// Calendar month (stored as that month's first day) of the last expense
+  /// that counted this EMI's installment as paid — a second expense marking
+  /// it paid in the same month doesn't advance `monthsRemaining` again.
+  lastEmiMonth    DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

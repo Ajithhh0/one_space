@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarIcon, Loader2, Plus } from "lucide-react";
-import { format } from "date-fns";
+import { format, isSameMonth } from "date-fns";
 import { toast } from "sonner";
 
 import {
@@ -14,9 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -32,6 +35,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PaymentMethodIcon } from "@/components/expenses/payment-method-icon";
 import { CategoryDialog } from "@/components/categories/category-dialog";
 import type { CategoryRow } from "@/components/categories/categories-view";
+import type { CreditCardEmiRow } from "@/components/credit-cards/credit-cards-view";
 import { cn } from "@/lib/utils";
 import {
   expenseSchema,
@@ -56,9 +60,11 @@ export type ExpenseDialogExpense = {
   creditCard: { id: string; name: string } | null;
   note: string | null;
   date: Date;
+  paidEmiIds: string[];
 };
 
 export type PaymentOption = { id: string; name: string };
+export type CreditCardPaymentOption = PaymentOption & { emis: CreditCardEmiRow[] };
 
 // Encodes which bank account/credit card is selected into a single Select value.
 const CASH_VALUE = "CASH";
@@ -79,7 +85,7 @@ function ExpenseForm({
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
-  creditCards: PaymentOption[];
+  creditCards: CreditCardPaymentOption[];
   categories: CategoryRow[];
   onCategoryCreated: (category: CategoryRow) => void;
   onSaved: (expense: ExpenseDialogExpense) => void;
@@ -108,6 +114,7 @@ function ExpenseForm({
           creditCardId: expense.creditCardId,
           note: expense.note ?? "",
           date: expense.date,
+          paidEmiIds: expense.paidEmiIds,
         }
       : {
           type: "EXPENSE",
@@ -119,14 +126,26 @@ function ExpenseForm({
           creditCardId: null,
           note: "",
           date: new Date(),
+          paidEmiIds: [],
         },
   });
 
   const type = watch("type");
+  const categoryId = watch("categoryId");
   const paymentSource = watch("paymentSource");
   const bankAccountId = watch("bankAccountId");
   const creditCardId = watch("creditCardId");
+  const paidEmiIds = watch("paidEmiIds");
+  const currency = watch("currency");
   const categoryOptions = categories.filter((c) => c.type === type);
+
+  // A category auto-synced to a credit card (e.g. "Card bill: Amex") is how
+  // a bill payment is logged — that card's running EMIs aren't inferable
+  // from the category alone (it can carry several at once), so ask which
+  // ones this payment covers.
+  const billCardId = categoryOptions.find((c) => c.id === categoryId)?.creditCardId ?? null;
+  const billCard = billCardId ? creditCards.find((c) => c.id === billCardId) : undefined;
+  const billCardEmis = billCard?.emis.filter((e) => e.monthsRemaining > 0) ?? [];
 
   const paymentValue =
     paymentSource === "BANK_ACCOUNT" && bankAccountId
@@ -151,6 +170,14 @@ function ExpenseForm({
     }
   }
 
+  function toggleEmi(emiId: string) {
+    const current = getValues("paidEmiIds");
+    setValue(
+      "paidEmiIds",
+      current.includes(emiId) ? current.filter((id) => id !== emiId) : [...current, emiId],
+    );
+  }
+
   useEffect(() => {
     const currentId = getValues("categoryId");
     if (!categories.some((c) => c.type === type && c.id === currentId)) {
@@ -163,6 +190,18 @@ function ExpenseForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
+
+  useEffect(() => {
+    // Drop any selected EMI that no longer belongs to the currently
+    // selected bill category's card (e.g. the category changed).
+    const validIds = new Set(billCardEmis.map((e) => e.id));
+    const current = getValues("paidEmiIds");
+    const filtered = current.filter((id) => validIds.has(id));
+    if (filtered.length !== current.length) {
+      setValue("paidEmiIds", filtered);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryId]);
 
   async function onSubmit(data: ExpenseInput) {
     try {
@@ -177,8 +216,8 @@ function ExpenseForm({
         onSaved(saved);
         onBalanceSync(balanceSync);
       }
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
   }
 
@@ -328,6 +367,43 @@ function ExpenseForm({
         )}
       </div>
 
+      {billCardEmis.length > 0 && (
+        <div className="space-y-2">
+          <Label>Which EMIs does this cover?</Label>
+          <div className="space-y-2">
+            {billCardEmis.map((emi) => {
+              const paidThisMonth = !!emi.lastEmiMonth && isSameMonth(emi.lastEmiMonth, new Date());
+              const paidPct = ((emi.totalMonths - emi.monthsRemaining) / emi.totalMonths) * 100;
+              return (
+                <div key={emi.id} className="flex items-start gap-3 rounded-lg border p-3">
+                  <Checkbox
+                    id={`emi-${emi.id}`}
+                    checked={paidEmiIds.includes(emi.id)}
+                    onCheckedChange={() => toggleEmi(emi.id)}
+                    className="mt-0.5"
+                  />
+                  <label htmlFor={`emi-${emi.id}`} className="flex-1 cursor-pointer space-y-1">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium">{emi.name}</p>
+                      {paidThisMonth && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Paid this month
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {currency} {emi.monthlyAmount.toFixed(2)}/mo ·{" "}
+                      {emi.totalMonths - emi.monthsRemaining} of {emi.totalMonths} paid
+                    </p>
+                    <Progress value={paidPct} />
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="space-y-2">
         <Label>Date</Label>
         <Controller
@@ -418,7 +494,7 @@ export function ExpenseDialog({
   expense: ExpenseDialogExpense | null;
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
-  creditCards: PaymentOption[];
+  creditCards: CreditCardPaymentOption[];
   categories: CategoryRow[];
   onCategoryCreated: (category: CategoryRow) => void;
   onSaved: (expense: ExpenseDialogExpense) => void;

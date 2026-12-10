@@ -24,6 +24,7 @@ import {
   ExpenseDialog,
   type ExpenseDialogExpense,
   type PaymentOption,
+  type CreditCardPaymentOption,
 } from "@/components/expenses/expense-dialog";
 import { exportTransactionsToExcel } from "@/lib/export-transactions";
 import type { BalanceSync } from "@/actions/expenses";
@@ -68,7 +69,7 @@ export function ExpensesView({
   onExpensesChange: Dispatch<SetStateAction<Expense[]>>;
   defaultCurrency: string;
   bankAccounts: PaymentOption[];
-  creditCards: PaymentOption[];
+  creditCards: CreditCardPaymentOption[];
   categories: CategoryRow[];
   onCategoryCreated: (category: CategoryRow) => void;
   onBalanceSync: (sync: BalanceSync) => void;

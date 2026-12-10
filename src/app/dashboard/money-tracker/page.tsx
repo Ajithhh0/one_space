@@ -37,6 +37,7 @@ export default async function MoneyTrackerPage() {
   const creditCards = creditCardRows.map((c) => ({
     ...c,
     creditLimit: c.creditLimit === null ? null : Number(c.creditLimit),
+    availableCredit: c.availableCredit === null ? null : Number(c.availableCredit),
     emis: c.emis.map((emi) => ({
       ...emi,
       purchaseAmount: emi.purchaseAmount === null ? null : Number(emi.purchaseAmount),

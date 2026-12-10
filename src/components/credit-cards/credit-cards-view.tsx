@@ -19,12 +19,14 @@ export type CreditCardEmiRow = {
   monthlyAmount: number;
   totalMonths: number;
   monthsRemaining: number;
+  lastEmiMonth: Date | null;
 };
 
 export type CreditCardRow = {
   id: string;
   name: string;
   creditLimit: number | null;
+  availableCredit: number | null;
   currency: string;
   emis: CreditCardEmiRow[];
 };
@@ -135,6 +137,18 @@ export function CreditCardsView({
                       <p className="mt-1 text-sm text-muted-foreground">credit limit</p>
                     )}
                   </div>
+
+                  {card.creditLimit != null && card.availableCredit != null && (
+                    <div className="space-y-2">
+                      <div className="glass rounded-lg px-3 py-2">
+                        <p className="text-sm font-semibold">
+                          {card.currency} {card.availableCredit.toFixed(2)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">available credit</p>
+                      </div>
+                      <Progress value={(card.availableCredit / card.creditLimit) * 100} />
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">

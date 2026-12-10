@@ -15,10 +15,19 @@ import {
 
 const PATH = "/dashboard/money-tracker";
 
-function serializeCard<T extends { creditLimit: unknown }>(card: T) {
+function serializeCard<T extends { creditLimit: unknown; availableCredit: unknown }>(card: T) {
   return {
     ...card,
     creditLimit: card.creditLimit === null ? null : Number(card.creditLimit),
+    availableCredit: card.availableCredit === null ? null : Number(card.availableCredit),
+  };
+}
+
+/** `availableCredit` only makes sense alongside a `creditLimit` — null when there isn't one, defaulting to "fully available" when the limit is first set. */
+function normalizeCard(data: CreditCardInput) {
+  return {
+    ...data,
+    availableCredit: data.creditLimit == null ? null : data.availableCredit ?? data.creditLimit,
   };
 }
 
@@ -32,7 +41,7 @@ function serializeEmi<T extends { purchaseAmount: unknown; monthlyAmount: unknow
 
 export async function createCreditCard(input: CreditCardInput) {
   const userId = await requireUserId();
-  const data = creditCardSchema.parse(input);
+  const data = normalizeCard(creditCardSchema.parse(input));
 
   try {
     const card = await prisma.$transaction(async (tx) => {
@@ -55,7 +64,7 @@ export async function createCreditCard(input: CreditCardInput) {
 
 export async function updateCreditCard(id: string, input: CreditCardInput) {
   const userId = await requireUserId();
-  const data = creditCardSchema.parse(input);
+  const data = normalizeCard(creditCardSchema.parse(input));
 
   try {
     const card = await prisma.$transaction(async (tx) => {

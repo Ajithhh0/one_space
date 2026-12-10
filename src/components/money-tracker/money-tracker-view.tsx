@@ -70,6 +70,23 @@ export function MoneyTrackerView({
         }),
       );
     }
+    if (sync.creditCardEmis.length > 0 || sync.creditCards.length > 0) {
+      setCreditCards((prev) =>
+        prev.map((card) => {
+          const cardMatch = sync.creditCards.find((c) => c.id === card.id);
+          return {
+            ...card,
+            availableCredit: cardMatch ? cardMatch.availableCredit : card.availableCredit,
+            emis: card.emis.map((emi) => {
+              const emiMatch = sync.creditCardEmis.find((s) => s.id === emi.id);
+              return emiMatch
+                ? { ...emi, monthsRemaining: emiMatch.monthsRemaining, lastEmiMonth: emiMatch.lastEmiMonth }
+                : emi;
+            }),
+          };
+        }),
+      );
+    }
   }
 
   function handleCategoryCreated(category: CategoryRow) {
@@ -108,7 +125,7 @@ export function MoneyTrackerView({
           onExpensesChange={setExpenses}
           defaultCurrency={defaultCurrency}
           bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
-          creditCards={creditCards.map((c) => ({ id: c.id, name: c.name }))}
+          creditCards={creditCards.map((c) => ({ id: c.id, name: c.name, emis: c.emis }))}
           categories={categories}
           onCategoryCreated={handleCategoryCreated}
           onBalanceSync={handleBalanceSync}
