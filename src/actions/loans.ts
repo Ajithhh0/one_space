@@ -29,11 +29,19 @@ export async function createLoan(input: LoanInput) {
     const loan = await prisma.$transaction(async (tx) => {
       const created = await tx.loan.create({ data: { ...data, userId } });
       const name = `${loanCategoryPrefix}${created.name}`;
-      await tx.category.upsert({
+
+      // A brand-new loan can never legitimately have a category already
+      // waiting for it — if one exists by this derived name, it's some
+      // unrelated category the user made themselves (possibly with real
+      // expense history), not ours to silently take over.
+      const existingCategory = await tx.category.findUnique({
         where: { userId_type_name: { userId, type: "EXPENSE", name } },
-        update: { loanId: created.id },
-        create: { userId, type: "EXPENSE", name, loanId: created.id },
       });
+      if (existingCategory) {
+        throw new Error(`A category named "${name}" already exists — rename it first`);
+      }
+
+      await tx.category.create({ data: { userId, type: "EXPENSE", name, loanId: created.id } });
       return created;
     });
     revalidatePath(PATH);

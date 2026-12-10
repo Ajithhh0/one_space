@@ -26,8 +26,10 @@ model User {
   /// location or fallen back to USD — prevents re-prompting for location
   /// on every login.
   currencyAutoDetected Boolean @default(false)
-  /// Cash on hand, in `currency`. Edited directly — not derived from
-  /// cash-tagged transactions.
+  /// Cash on hand, in `currency`. Kept live by CASH-paymentSource expenses
+  /// (see applyBalanceEffect in src/actions/expenses.ts); can also be
+  /// corrected by hand at any time via the dedicated "edit cash balance"
+  /// action, independent of transaction history.
   cashBalance   Decimal   @default(0) @db.Decimal(14, 2)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

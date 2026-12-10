@@ -32,7 +32,7 @@ function CreditCardForm({
     register,
     handleSubmit,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<CreditCardInput>({
     resolver: zodResolver(creditCardSchema),
     defaultValues: card
@@ -50,7 +50,16 @@ function CreditCardForm({
   async function onSubmit(data: CreditCardInput) {
     try {
       if (card) {
-        const saved = await updateCreditCard(card.id, data);
+        // The field is pre-filled with the card's current value when
+        // editing, so a blank submission is never actually reachable here
+        // — "the user never touched it" is what should mean "let the
+        // limit change shift it automatically", not "resubmit the old
+        // number as an explicit override". Treat an untouched field the
+        // same as blank.
+        const saved = await updateCreditCard(card.id, {
+          ...data,
+          availableCredit: dirtyFields.availableCredit ? data.availableCredit : null,
+        });
         toast.success("Card updated");
         onSaved({ ...saved, emis: card.emis });
       } else {

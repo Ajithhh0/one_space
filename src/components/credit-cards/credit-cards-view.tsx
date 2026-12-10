@@ -255,6 +255,7 @@ export function CreditCardsView({
         open={!!deletingEmi}
         onOpenChange={(open) => !open && setDeletingEmi(null)}
         title={deletingEmi ? `Delete "${deletingEmi.emi.name}"?` : undefined}
+        description="Its tracked progress — months paid off — will be gone for good."
         onConfirm={async () => {
           if (!deletingEmi) return;
           await deleteCreditCardEmi(deletingEmi.emi.id);

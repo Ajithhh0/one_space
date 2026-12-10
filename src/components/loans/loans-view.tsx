@@ -142,6 +142,7 @@ export function LoansView({
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={deleting ? `Delete "${deleting.name}"?` : undefined}
+        description="Its tracked progress — amount paid and months remaining — will be gone for good."
         onConfirm={async () => {
           if (!deleting) return;
           await deleteLoan(deleting.id);

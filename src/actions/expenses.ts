@@ -451,6 +451,12 @@ async function verifyOwnership(tx: Tx, data: ReturnType<typeof normalize>, userI
     const card = await tx.creditCard.findFirst({ where: { id: data.creditCardId, userId } });
     if (!card) throw new Error("Credit card not found");
   }
+
+  if (data.paidEmiIds.length > 0) {
+    const ids = [...new Set(data.paidEmiIds)];
+    const owned = await tx.creditCardEmi.count({ where: { id: { in: ids }, creditCard: { userId } } });
+    if (owned !== ids.length) throw new Error("EMI not found");
+  }
 }
 
 export async function createExpense(input: ExpenseInput) {
