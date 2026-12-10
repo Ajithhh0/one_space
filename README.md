@@ -43,7 +43,7 @@ Fill in `.env`:
 - `DIRECT_URL` — only needed if your host pools connections (see box below); otherwise leave unset
 - `AUTH_SECRET` — generate with `npx auth secret`
 - `APP_URL` — `http://localhost:3000` in development
-- OAuth (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) and SMTP vars are optional — leave them blank and the app falls back to logging verification/reset emails to the console instead of sending them, and hides OAuth buttons that aren't configured.
+- OAuth (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) and `BREVO_API_KEY` are optional — leave them blank and the app falls back to logging verification/reset emails to the console instead of sending them, and hides OAuth buttons that aren't configured.
 
 > **Using Neon (or another pooled Postgres provider)?** Its default
 > connection string points at a pooler (hostname contains `-pooler`), which
@@ -79,6 +79,8 @@ common path:
 2. Deploy to [Vercel](https://vercel.com/new) (or any Node host), setting the same environment variables from `.env.example`.
 3. Run `npx prisma migrate deploy` against the production database (e.g. as a build step or one-off command).
 4. Register OAuth apps for Google/GitHub if you want those sign-in options, with redirect URI `{APP_URL}/api/auth/callback/{provider}`.
+
+See [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md) for a detailed, Vercel-specific walkthrough.
 
 ## Project structure
 
