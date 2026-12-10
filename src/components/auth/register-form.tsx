@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, MailCheck } from "lucide-react";
@@ -40,6 +41,12 @@ export function RegisterForm({ providers }: { providers: { google: boolean; gith
           <MailCheck className="size-6" />
         </span>
         <p className="text-sm text-muted-foreground">{sent}</p>
+        <p className="text-xs text-muted-foreground">
+          Didn&apos;t get it?{" "}
+          <Link href="/verify-email" className="font-medium text-primary underline-offset-4 hover:underline">
+            Resend verification email
+          </Link>
+        </p>
       </div>
     );
   }

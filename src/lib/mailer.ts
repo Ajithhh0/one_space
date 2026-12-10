@@ -1,17 +1,14 @@
-import nodemailer from "nodemailer";
-
 import { env } from "@/lib/env";
 
 const APP_URL = env.APP_URL;
 
-const transporter = env.SMTP_HOST
-  ? nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: Number(env.SMTP_PORT) || 587,
-      secure: Number(env.SMTP_PORT) === 465,
-      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
-    })
-  : null;
+function parseSender(value: string): { name?: string; email: string } {
+  const match = value.match(/^(.*)<(.+)>$/);
+  if (match) {
+    return { name: match[1].trim() || undefined, email: match[2].trim() };
+  }
+  return { email: value.trim() };
+}
 
 type SendEmailInput = {
   to: string;
@@ -21,20 +18,39 @@ type SendEmailInput = {
 };
 
 /**
- * Sends transactional email. Falls back to logging the message to the
- * console when SMTP isn't configured, so auth flows stay usable in local
- * development without any email provider set up.
+ * Sends transactional email via Brevo's HTTP API. Falls back to logging the
+ * message to the console when BREVO_API_KEY isn't configured, so auth flows
+ * stay usable in local development without any email provider set up.
  */
 export async function sendEmail({ to, subject, html, text }: SendEmailInput) {
-  if (!transporter) {
+  if (!env.BREVO_API_KEY) {
     console.log(
-      `\n[mailer] SMTP not configured — logging email instead of sending.\n` +
+      `\n[mailer] BREVO_API_KEY not configured — logging email instead of sending.\n` +
         `To: ${to}\nSubject: ${subject}\n\n${text}\n`,
     );
     return;
   }
 
-  await transporter.sendMail({ from: env.EMAIL_FROM, to, subject, html, text });
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": env.BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: parseSender(env.EMAIL_FROM),
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Brevo send failed (${res.status}): ${body}`);
+  }
 }
 
 function emailShell(heading: string, bodyHtml: string) {

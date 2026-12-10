@@ -24,10 +24,7 @@ const schema = z
     GOOGLE_CLIENT_SECRET: optionalString(),
     GITHUB_CLIENT_ID: optionalString(),
     GITHUB_CLIENT_SECRET: optionalString(),
-    SMTP_HOST: optionalString(),
-    SMTP_PORT: optionalString(),
-    SMTP_USER: optionalString(),
-    SMTP_PASSWORD: optionalString(),
+    BREVO_API_KEY: optionalString(),
     EMAIL_FROM: optionalString(),
   })
   .superRefine((value, ctx) => {
@@ -38,10 +35,10 @@ const schema = z
         message: "Required in production — without it, verification/reset emails link to localhost.",
       });
     }
-    if (isProduction && !isBuildPhase && !value.SMTP_HOST) {
+    if (isProduction && !isBuildPhase && !value.BREVO_API_KEY) {
       ctx.addIssue({
         code: "custom",
-        path: ["SMTP_HOST"],
+        path: ["BREVO_API_KEY"],
         message:
           "Required in production — without it, verification/reset tokens are logged to stdout instead of emailed.",
       });
