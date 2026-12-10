@@ -260,6 +260,10 @@ model CreditCardEmi {
   /// that counted this EMI's installment as paid — a second expense marking
   /// it paid in the same month doesn't advance `monthsRemaining` again.
   lastEmiMonth    DateTime?
+  /// Id of the Expense currently holding `lastEmiMonth`'s credit. Lets a
+  /// same-month sibling expense be promoted to hold the credit instead of
+  /// losing it outright when this one is edited away or deleted.
+  lastEmiExpenseId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

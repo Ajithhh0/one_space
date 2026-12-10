@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isSameMonth, startOfMonth } from "date-fns";
+import { endOfMonth, isSameMonth, startOfMonth } from "date-fns";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
+import { isNotFoundError } from "@/lib/prisma-errors";
 import { expenseSchema, type ExpenseInput, type PaymentSource } from "@/lib/validations/expense";
 
 const PATH = "/dashboard/money-tracker";
@@ -152,12 +153,19 @@ async function applyCreditCardBalanceEffect(
 }
 
 type LoanAffecting = {
+  id: string;
   type: "EXPENSE" | "INCOME";
   amount: unknown;
   categoryId: string | null;
   date: Date;
   loanEmiCounted: boolean;
 };
+
+function loanDelta(updated: { id: string; totalPaid: unknown; monthsRemaining: number }): BalanceDelta {
+  return {
+    loan: { id: updated.id, totalPaid: Number(updated.totalPaid), monthsRemaining: updated.monthsRemaining },
+  };
+}
 
 /**
  * Keeps a loan's `totalPaid`/`monthsRemaining` in sync with expenses logged
@@ -174,10 +182,17 @@ type LoanAffecting = {
  * reversing. `delta` carries the loan's new totals for the client to sync
  * without a refetch, same as a bank balance change.
  *
- * Known limitation: reversing a counted expense resets `lastEmiMonth` to
- * null rather than checking for another same-month payment to promote —
- * two payments to the same loan in one month, with the first (counted) one
- * later deleted, will under-count that month until a new payment is logged.
+ * Two correctness details that used to be bugs:
+ *  - Reversing a counted expense first checks for another expense still on
+ *    record in the same calendar month and, if found, promotes *that* one
+ *    to counted instead of giving the month's credit back — otherwise a
+ *    loan paid twice in one month would permanently lose that month's
+ *    credit the moment either payment was edited or deleted.
+ *  - The "is this the first payment this month" decision and the write that
+ *    acts on it happen as one atomic compare-and-swap (the update's `where`
+ *    re-checks `lastEmiMonth` against the value just read), so two
+ *    concurrent payments to the same loan in the same month can't both
+ *    believe they were first.
  */
 async function applyLoanEffect(
   tx: Tx,
@@ -200,48 +215,70 @@ async function applyLoanEffect(
 
   if (sign === 1) {
     const isFirstThisMonth = !loan.lastEmiMonth || !isSameMonth(loan.lastEmiMonth, expense.date);
+    let updated;
+    try {
+      updated = await tx.loan.update({
+        where: { id: loan.id, lastEmiMonth: loan.lastEmiMonth },
+        data: {
+          totalPaid: { increment: amount },
+          monthsRemaining: isFirstThisMonth
+            ? Math.max(0, loan.monthsRemaining - 1)
+            : loan.monthsRemaining,
+          lastEmiMonth: isFirstThisMonth ? startOfMonth(expense.date) : loan.lastEmiMonth,
+        },
+      });
+    } catch (err) {
+      if (isNotFoundError(err)) {
+        throw new Error("This loan's payment tracking was just updated elsewhere — please try again.");
+      }
+      throw err;
+    }
+    return { delta: loanDelta(updated), counted: isFirstThisMonth };
+  }
+
+  if (expense.loanEmiCounted) {
+    const sibling = await tx.expense.findFirst({
+      where: {
+        id: { not: expense.id },
+        userId,
+        type: "EXPENSE",
+        loanEmiCounted: false,
+        date: { gte: startOfMonth(expense.date), lte: endOfMonth(expense.date) },
+        category: { loanId: loan.id },
+      },
+    });
+
+    if (sibling) {
+      // Another payment this month is still on record — hand it the
+      // month's credit instead of giving the credit back.
+      await tx.expense.update({ where: { id: sibling.id }, data: { loanEmiCounted: true } });
+      const updated = await tx.loan.update({
+        where: { id: loan.id },
+        data: { totalPaid: { decrement: amount } },
+      });
+      return { delta: loanDelta(updated), counted: false };
+    }
+
+    // No sibling — only clear `lastEmiMonth` if it still points at the
+    // month being reverted; a later month's own credit (set by a payment
+    // logged after this one) must not be erased by reverting this one.
+    const stillSameMonth = !!loan.lastEmiMonth && isSameMonth(loan.lastEmiMonth, expense.date);
     const updated = await tx.loan.update({
       where: { id: loan.id },
       data: {
-        totalPaid: { increment: amount },
-        monthsRemaining: isFirstThisMonth
-          ? Math.max(0, loan.monthsRemaining - 1)
-          : loan.monthsRemaining,
-        lastEmiMonth: isFirstThisMonth ? startOfMonth(expense.date) : loan.lastEmiMonth,
+        totalPaid: { decrement: amount },
+        monthsRemaining: Math.min(loan.totalMonths, loan.monthsRemaining + 1),
+        lastEmiMonth: stillSameMonth ? null : loan.lastEmiMonth,
       },
     });
-    return {
-      delta: {
-        loan: {
-          id: updated.id,
-          totalPaid: Number(updated.totalPaid),
-          monthsRemaining: updated.monthsRemaining,
-        },
-      },
-      counted: isFirstThisMonth,
-    };
+    return { delta: loanDelta(updated), counted: false };
   }
 
   const updated = await tx.loan.update({
     where: { id: loan.id },
-    data: {
-      totalPaid: { decrement: amount },
-      monthsRemaining: expense.loanEmiCounted
-        ? Math.min(loan.totalMonths, loan.monthsRemaining + 1)
-        : loan.monthsRemaining,
-      lastEmiMonth: expense.loanEmiCounted ? null : loan.lastEmiMonth,
-    },
+    data: { totalPaid: { decrement: amount } },
   });
-  return {
-    delta: {
-      loan: {
-        id: updated.id,
-        totalPaid: Number(updated.totalPaid),
-        monthsRemaining: updated.monthsRemaining,
-      },
-    },
-    counted: false,
-  };
+  return { delta: loanDelta(updated), counted: false };
 }
 
 /** Later deltas win when they touch the same account/loan — they ran after the earlier ones. */
@@ -274,10 +311,17 @@ function mergeBalanceDeltas(...deltas: BalanceDelta[]): BalanceSync {
 }
 
 type EmiAffecting = {
+  id: string;
   type: "EXPENSE" | "INCOME";
   date: Date;
   paidEmiIds: string[];
 };
+
+function emiDeltasToBalanceDelta(
+  emiDeltas: { id: string; monthsRemaining: number; lastEmiMonth: Date | null }[],
+): BalanceDelta {
+  return emiDeltas.length > 0 ? { creditCardEmis: emiDeltas } : {};
+}
 
 /**
  * Keeps each selected credit card EMI's `monthsRemaining` in sync with a
@@ -285,29 +329,33 @@ type EmiAffecting = {
  * carry several concurrent EMIs, so which one(s) a given payment covers
  * can't be inferred from the category alone and has to be picked explicitly
  * (see the "which EMIs does this cover?" prompt in the expense dialog).
+ * `Expense.paidEmiIds` always stores the user's full selection, whether or
+ * not it ended up "holding the credit" for a given month.
  *
- * Only the first expense to mark a given EMI paid in a calendar month
- * advances `monthsRemaining`; later ones in the same month are a no-op for
- * that EMI (mirrors `applyLoanEffect`'s same-month rule). `sign` is 1 to
- * apply, -1 to reverse (before re-applying an edit, or on delete) — on
- * reverse, `expense.paidEmiIds` must be the expense's *previously stored*
- * list, not the newly submitted one, so only EMIs this expense actually
- * advanced get rolled back.
+ * Only one expense per EMI per calendar month actually advances
+ * `monthsRemaining` — the EMI's `lastEmiExpenseId` records which one holds
+ * that credit. `sign` is 1 to apply, -1 to reverse (before re-applying an
+ * edit, or on delete).
  *
- * Returns the ids that were actually counted (sign 1) so the caller can
- * persist the true effect on the expense row rather than the raw selection.
+ * Two correctness details:
+ *  - Reversing the expense that holds an EMI's credit first looks for
+ *    another still-existing expense this month that also selected the same
+ *    EMI (`paidEmiIds: { has: emiId }`) and, if found, promotes it to hold
+ *    the credit instead of giving the month's credit back — otherwise an
+ *    EMI paid via two separate bill payments in one month would permanently
+ *    lose that month's credit the moment either payment was edited/deleted.
+ *  - The "is this the first payment this month" decision and the write that
+ *    acts on it happen as one atomic compare-and-swap, so two concurrent
+ *    payments marking the same EMI can't both believe they were first.
  */
 async function applyCreditCardEmiEffect(
   tx: Tx,
   expense: EmiAffecting,
   userId: string,
   sign: 1 | -1,
-): Promise<{ delta: BalanceDelta; counted: string[] }> {
-  if (expense.type !== "EXPENSE" || expense.paidEmiIds.length === 0) {
-    return { delta: {}, counted: [] };
-  }
+): Promise<BalanceDelta> {
+  if (expense.type !== "EXPENSE" || expense.paidEmiIds.length === 0) return {};
 
-  const counted: string[] = [];
   const emiDeltas: { id: string; monthsRemaining: number; lastEmiMonth: Date | null }[] = [];
 
   for (const emiId of expense.paidEmiIds) {
@@ -322,29 +370,65 @@ async function applyCreditCardEmiEffect(
 
     if (sign === 1) {
       const isFirstThisMonth = !emi.lastEmiMonth || !isSameMonth(emi.lastEmiMonth, expense.date);
-      if (!isFirstThisMonth) continue;
-      const updated = await tx.creditCardEmi.update({
-        where: { id: emi.id, creditCard: { userId } },
-        data: {
-          monthsRemaining: Math.max(0, emi.monthsRemaining - 1),
-          lastEmiMonth: startOfMonth(expense.date),
-        },
-      });
-      counted.push(updated.id);
+      if (!isFirstThisMonth) continue; // selected, but doesn't hold this month's credit
+
+      let updated;
+      try {
+        updated = await tx.creditCardEmi.update({
+          where: { id: emi.id, creditCard: { userId }, lastEmiMonth: emi.lastEmiMonth },
+          data: {
+            monthsRemaining: Math.max(0, emi.monthsRemaining - 1),
+            lastEmiMonth: startOfMonth(expense.date),
+            lastEmiExpenseId: expense.id,
+          },
+        });
+      } catch (err) {
+        if (isNotFoundError(err)) {
+          throw new Error("This EMI's payment tracking was just updated elsewhere — please try again.");
+        }
+        throw err;
+      }
       emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
-    } else {
-      const updated = await tx.creditCardEmi.update({
-        where: { id: emi.id, creditCard: { userId } },
-        data: {
-          monthsRemaining: Math.min(emi.totalMonths, emi.monthsRemaining + 1),
-          lastEmiMonth: null,
-        },
-      });
-      emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
+      continue;
     }
+
+    if (emi.lastEmiExpenseId !== expense.id) continue; // this expense never held the credit for it
+
+    const sibling = await tx.expense.findFirst({
+      where: {
+        id: { not: expense.id },
+        userId,
+        type: "EXPENSE",
+        paidEmiIds: { has: emiId },
+        date: { gte: startOfMonth(expense.date), lte: endOfMonth(expense.date) },
+      },
+    });
+
+    if (sibling) {
+      const updated = await tx.creditCardEmi.update({
+        where: { id: emi.id, creditCard: { userId } },
+        data: { lastEmiExpenseId: sibling.id },
+      });
+      emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
+      continue;
+    }
+
+    // No sibling — only clear the credit pointers if they still point at
+    // the month/expense being reverted; a later month's own credit must
+    // not be erased by reverting this one.
+    const stillSameMonth = !!emi.lastEmiMonth && isSameMonth(emi.lastEmiMonth, expense.date);
+    const updated = await tx.creditCardEmi.update({
+      where: { id: emi.id, creditCard: { userId } },
+      data: {
+        monthsRemaining: Math.min(emi.totalMonths, emi.monthsRemaining + 1),
+        lastEmiMonth: stillSameMonth ? null : emi.lastEmiMonth,
+        lastEmiExpenseId: stillSameMonth ? null : emi.lastEmiExpenseId,
+      },
+    });
+    emiDeltas.push({ id: updated.id, monthsRemaining: updated.monthsRemaining, lastEmiMonth: updated.lastEmiMonth });
   }
 
-  return { delta: emiDeltas.length > 0 ? { creditCardEmis: emiDeltas } : {}, counted };
+  return emiDeltasToBalanceDelta(emiDeltas);
 }
 
 /**
@@ -381,17 +465,12 @@ export async function createExpense(input: ExpenseInput) {
     const loan = await applyLoanEffect(tx, created, userId, 1);
     const emis = await applyCreditCardEmiEffect(tx, created, userId, 1);
 
-    const patch: { loanEmiCounted?: boolean; paidEmiIds?: string[] } = {};
-    if (loan.counted) patch.loanEmiCounted = true;
-    if (emis.counted.length !== data.paidEmiIds.length) patch.paidEmiIds = emis.counted;
-
-    const final =
-      Object.keys(patch).length > 0
-        ? await tx.expense.update({ where: { id: created.id }, data: patch, include })
-        : created;
+    const final = loan.counted
+      ? await tx.expense.update({ where: { id: created.id }, data: { loanEmiCounted: true }, include })
+      : created;
     return {
       expense: final,
-      balanceSync: mergeBalanceDeltas(delta, cardBalance, loan.delta, emis.delta),
+      balanceSync: mergeBalanceDeltas(delta, cardBalance, loan.delta, emis),
     };
   });
   revalidatePath(PATH);
@@ -419,13 +498,13 @@ export async function updateExpense(id: string, input: ExpenseInput) {
     const appliedLoan = await applyLoanEffect(tx, updated, userId, 1);
     const appliedEmis = await applyCreditCardEmiEffect(tx, updated, userId, 1);
 
-    const patch: { loanEmiCounted?: boolean; paidEmiIds?: string[] } = {};
-    if (appliedLoan.counted !== updated.loanEmiCounted) patch.loanEmiCounted = appliedLoan.counted;
-    if (appliedEmis.counted.length !== data.paidEmiIds.length) patch.paidEmiIds = appliedEmis.counted;
-
     const final =
-      Object.keys(patch).length > 0
-        ? await tx.expense.update({ where: { id, userId }, data: patch, include })
+      appliedLoan.counted !== updated.loanEmiCounted
+        ? await tx.expense.update({
+            where: { id, userId },
+            data: { loanEmiCounted: appliedLoan.counted },
+            include,
+          })
         : updated;
 
     return {
@@ -434,11 +513,11 @@ export async function updateExpense(id: string, input: ExpenseInput) {
         reverted,
         revertedCardBalance,
         revertedLoan.delta,
-        revertedEmis.delta,
+        revertedEmis,
         applied,
         appliedCardBalance,
         appliedLoan.delta,
-        appliedEmis.delta,
+        appliedEmis,
       ),
     };
   });
@@ -458,7 +537,7 @@ export async function deleteExpense(id: string) {
     const revertedCardBalance = await applyCreditCardBalanceEffect(tx, existing, userId, -1);
     const revertedLoan = await applyLoanEffect(tx, existing, userId, -1);
     const revertedEmis = await applyCreditCardEmiEffect(tx, existing, userId, -1);
-    return mergeBalanceDeltas(reverted, revertedCardBalance, revertedLoan.delta, revertedEmis.delta);
+    return mergeBalanceDeltas(reverted, revertedCardBalance, revertedLoan.delta, revertedEmis);
   });
   revalidatePath(PATH);
   return balanceSync;
