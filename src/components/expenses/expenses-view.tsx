@@ -23,12 +23,12 @@ import { ExpenseRow } from "@/components/expenses/expense-row";
 import {
   ExpenseDialog,
   type ExpenseDialogExpense,
-  type PaymentOption,
   type CreditCardPaymentOption,
 } from "@/components/expenses/expense-dialog";
 import { exportTransactionsToExcel } from "@/lib/export-transactions";
 import type { BalanceSync } from "@/actions/expenses";
 import type { CategoryRow } from "@/components/categories/categories-view";
+import type { BankAccountRow } from "@/components/bank-accounts/bank-accounts-view";
 
 type Expense = ExpenseDialogExpense;
 
@@ -59,6 +59,7 @@ export function ExpensesView({
   expenses,
   onExpensesChange: setExpenses,
   defaultCurrency,
+  cashBalance,
   bankAccounts,
   creditCards,
   categories,
@@ -68,7 +69,8 @@ export function ExpensesView({
   expenses: Expense[];
   onExpensesChange: Dispatch<SetStateAction<Expense[]>>;
   defaultCurrency: string;
-  bankAccounts: PaymentOption[];
+  cashBalance: number;
+  bankAccounts: BankAccountRow[];
   creditCards: CreditCardPaymentOption[];
   categories: CategoryRow[];
   onCategoryCreated: (category: CategoryRow) => void;
@@ -104,7 +106,15 @@ export function ExpensesView({
   const totalExpense = periodTransactions
     .filter((e) => e.type === "EXPENSE")
     .reduce((sum, e) => sum + e.amount, 0);
-  const net = totalIncome - totalExpense;
+
+  // Actual money on hand right now — cash plus every bank account in this
+  // currency — not a period-filtered figure like Income/Expenses above.
+  // Cash has no currency of its own; it's tracked in the account's default.
+  const totalBalance =
+    (activeCurrency === defaultCurrency ? cashBalance : 0) +
+    bankAccounts
+      .filter((a) => a.currency === activeCurrency)
+      .reduce((sum, a) => sum + a.balance, 0);
 
   const categoryData = useMemo(() => {
     const totals = new Map<string, number>();
@@ -224,13 +234,11 @@ export function ExpensesView({
           </CardHeader>
           <CardContent>
             <p
-              className={`text-3xl font-bold tracking-tight ${net < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}
+              className={`text-3xl font-bold tracking-tight ${totalBalance < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}
             >
-              {activeCurrency} {Math.abs(net).toFixed(2)}
+              {activeCurrency} {totalBalance.toFixed(2)}
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {net < 0 ? "Spent more than you earned" : "Left over after expenses"}
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">Across cash and bank accounts</p>
           </CardContent>
         </Card>
       </div>

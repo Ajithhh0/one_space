@@ -124,7 +124,8 @@ export function MoneyTrackerView({
           expenses={expenses}
           onExpensesChange={setExpenses}
           defaultCurrency={defaultCurrency}
-          bankAccounts={bankAccounts.map((a) => ({ id: a.id, name: a.name }))}
+          cashBalance={cashBalance}
+          bankAccounts={bankAccounts}
           creditCards={creditCards.map((c) => ({ id: c.id, name: c.name, emis: c.emis }))}
           categories={categories}
           onCategoryCreated={handleCategoryCreated}
