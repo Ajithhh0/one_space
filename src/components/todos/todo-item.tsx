@@ -18,10 +18,14 @@ export function TodoItem({
   todo,
   completed,
   onEdit,
+  onDeleted,
+  onToggled,
 }: {
   todo: TodoDialogTodo;
   completed: boolean;
   onEdit: (todo: TodoDialogTodo) => void;
+  onDeleted: (id: string) => void;
+  onToggled: (id: string, completed: boolean) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -40,7 +44,9 @@ export function TodoItem({
         disabled={pending}
         onCheckedChange={(checked) =>
           startTransition(async () => {
-            await toggleTodo(todo.id, checked === true);
+            const next = checked === true;
+            await toggleTodo(todo.id, next);
+            onToggled(todo.id, next);
           })
         }
         className="mt-0.5"
@@ -91,6 +97,7 @@ export function TodoItem({
         onConfirm={async () => {
           await deleteTodo(todo.id);
           toast.success("To-do deleted");
+          onDeleted(todo.id);
         }}
       />
     </motion.div>

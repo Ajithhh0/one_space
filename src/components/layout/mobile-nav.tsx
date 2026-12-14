@@ -7,12 +7,17 @@ import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { isNavItemActive, navItems } from "@/lib/nav";
 
+// Dashboard is just a shortcuts/stats hub to these same destinations — on
+// mobile it isn't worth a permanent tab of its own; it's reached via the
+// logo in the topbar instead (see Topbar).
+const mobileNavItems = navItems.filter((item) => item.href !== "/dashboard");
+
 export function MobileNav() {
   const pathname = usePathname();
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background sm:hidden">
-      {navItems.map((item) => {
+      {mobileNavItems.map((item) => {
         const active = isNavItemActive(item.href, item.exact, pathname);
         return (
           <Link

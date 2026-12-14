@@ -31,12 +31,14 @@ export type NoteDialogNote = {
   pinned: boolean;
 };
 
+type SavedNote = NoteDialogNote & { updatedAt: Date };
+
 function NoteForm({
   note,
-  onDone,
+  onSaved,
 }: {
   note: NoteDialogNote | null;
-  onDone: () => void;
+  onSaved: (note: SavedNote) => void;
 }) {
   const [color, setColor] = useState<NoteInput["color"]>(note?.color ?? "default");
   const {
@@ -53,14 +55,9 @@ function NoteForm({
 
   async function onSubmit(data: NoteInput) {
     try {
-      if (note) {
-        await updateNote(note.id, data);
-        toast.success("Note updated");
-      } else {
-        await createNote(data);
-        toast.success("Note created");
-      }
-      onDone();
+      const saved = note ? await updateNote(note.id, data) : await createNote(data);
+      toast.success(note ? "Note updated" : "Note created");
+      onSaved({ id: saved.id, updatedAt: saved.updatedAt, ...data });
     } catch {
       toast.error("Something went wrong. Please try again.");
     }
@@ -115,10 +112,12 @@ export function NoteDialog({
   open,
   onOpenChange,
   note,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   note: NoteDialogNote | null;
+  onSaved: (note: SavedNote) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -131,7 +130,14 @@ export function NoteDialog({
         </DialogHeader>
 
         {open && (
-          <NoteForm key={note?.id ?? "new"} note={note} onDone={() => onOpenChange(false)} />
+          <NoteForm
+            key={note?.id ?? "new"}
+            note={note}
+            onSaved={(saved) => {
+              onSaved(saved);
+              onOpenChange(false);
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>

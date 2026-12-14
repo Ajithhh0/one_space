@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
 import { isDuplicateError } from "@/lib/prisma-errors";
@@ -12,8 +10,6 @@ import {
   type CategoryInput,
   type UpdateCategoryInput,
 } from "@/lib/validations/category";
-
-const PATH = "/dashboard/money-tracker";
 
 const select = {
   id: true,
@@ -52,7 +48,6 @@ export async function createCategory(input: CategoryInput) {
 
   try {
     const category = await prisma.category.create({ data: { ...data, userId }, select });
-    revalidatePath(PATH);
     return serialize(category);
   } catch (err) {
     if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
@@ -75,7 +70,6 @@ export async function updateCategory(id: string, input: UpdateCategoryInput) {
 
   try {
     const category = await prisma.category.update({ where: { id, userId }, data, select });
-    revalidatePath(PATH);
     return serialize(category);
   } catch (err) {
     if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
@@ -93,5 +87,4 @@ export async function deleteCategory(id: string) {
   }
 
   await prisma.category.delete({ where: { id, userId } });
-  revalidatePath(PATH);
 }

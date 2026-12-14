@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
 import { isDuplicateError, isNotFoundError } from "@/lib/prisma-errors";
@@ -12,8 +10,6 @@ import {
   type CreditCardInput,
   type CreditCardEmiInput,
 } from "@/lib/validations/credit-card";
-
-const PATH = "/dashboard/money-tracker";
 
 function serializeCard<T extends { creditLimit: unknown; availableCredit: unknown }>(card: T) {
   return {
@@ -91,7 +87,6 @@ export async function createCreditCard(input: CreditCardInput) {
       await tx.category.create({ data: { userId, type: "EXPENSE", name, creditCardId: created.id } });
       return created;
     });
-    revalidatePath(PATH);
     return { ...serializeCard(card), emis: card.emis.map(serializeEmi) };
   } catch (err) {
     if (isDuplicateError(err)) throw new Error(`"${data.name}" already exists`);
@@ -119,7 +114,6 @@ export async function updateCreditCard(id: string, input: CreditCardInput) {
       });
       return updated;
     });
-    revalidatePath(PATH);
     return serializeCard(card);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("Card not found");
@@ -131,7 +125,6 @@ export async function updateCreditCard(id: string, input: CreditCardInput) {
 export async function deleteCreditCard(id: string) {
   const userId = await requireUserId();
   await prisma.creditCard.delete({ where: { id, userId } });
-  revalidatePath(PATH);
 }
 
 export async function createCreditCardEmi(creditCardId: string, input: CreditCardEmiInput) {
@@ -144,7 +137,6 @@ export async function createCreditCardEmi(creditCardId: string, input: CreditCar
   if (!card) throw new Error("Card not found");
 
   const emi = await prisma.creditCardEmi.create({ data: { ...data, creditCardId } });
-  revalidatePath(PATH);
   return serializeEmi(emi);
 }
 
@@ -153,12 +145,10 @@ export async function updateCreditCardEmi(id: string, input: CreditCardEmiInput)
   const data = creditCardEmiSchema.parse(input);
 
   const emi = await prisma.creditCardEmi.update({ where: { id, creditCard: { userId } }, data });
-  revalidatePath(PATH);
   return serializeEmi(emi);
 }
 
 export async function deleteCreditCardEmi(id: string) {
   const userId = await requireUserId();
   await prisma.creditCardEmi.delete({ where: { id, creditCard: { userId } } });
-  revalidatePath(PATH);
 }

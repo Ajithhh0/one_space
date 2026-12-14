@@ -11,10 +11,33 @@ import { NoteDialog, type NoteDialogNote } from "@/components/notes/note-dialog"
 
 type Note = NoteDialogNote & { updatedAt: Date };
 
-export function NotesView({ notes }: { notes: Note[] }) {
+function sortNotes(list: Note[]) {
+  return [...list].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+}
+
+export function NotesView({ notes: initialNotes }: { notes: Note[] }) {
+  const [notes, setNotes] = useState(initialNotes);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<NoteDialogNote | null>(null);
+
+  function handleSaved(note: Note) {
+    setNotes((prev) => {
+      const exists = prev.some((n) => n.id === note.id);
+      return sortNotes(exists ? prev.map((n) => (n.id === note.id ? note : n)) : [note, ...prev]);
+    });
+  }
+
+  function handleDeleted(id: string) {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+  }
+
+  function handleToggled(id: string, pinned: boolean) {
+    setNotes((prev) => sortNotes(prev.map((n) => (n.id === id ? { ...n, pinned } : n))));
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -67,13 +90,20 @@ export function NotesView({ notes }: { notes: Note[] }) {
                   setEditing(n);
                   setDialogOpen(true);
                 }}
+                onDeleted={handleDeleted}
+                onToggled={handleToggled}
               />
             ))}
           </AnimatePresence>
         </div>
       )}
 
-      <NoteDialog open={dialogOpen} onOpenChange={setDialogOpen} note={editing} />
+      <NoteDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        note={editing}
+        onSaved={handleSaved}
+      />
     </div>
   );
 }

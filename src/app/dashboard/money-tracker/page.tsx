@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { ensureDefaultCategories } from "@/actions/categories";
 import { MoneyTrackerView } from "@/components/money-tracker/money-tracker-view";
 
 export default async function MoneyTrackerPage() {
-  const userId = await requireUserId();
+  const user = await requireUser();
+  const userId = user.id;
   await ensureDefaultCategories();
 
-  const [expenseRows, bankAccountRows, creditCardRows, loanRows, categoryRows, user] =
+  const [expenseRows, bankAccountRows, creditCardRows, loanRows, categoryRows] =
     await Promise.all([
       prisma.expense.findMany({
         where: { userId },
@@ -26,10 +27,6 @@ export default async function MoneyTrackerPage() {
       }),
       prisma.loan.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
       prisma.category.findMany({ where: { userId }, orderBy: { name: "asc" } }),
-      prisma.user.findUniqueOrThrow({
-        where: { id: userId },
-        select: { currency: true, cashBalance: true },
-      }),
     ]);
 
   const expenses = expenseRows.map((e) => ({ ...e, amount: Number(e.amount) }));

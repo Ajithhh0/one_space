@@ -2,16 +2,12 @@ import Link from "next/link";
 import { CheckSquare, NotebookPen, TrendingUp, Wallet } from "lucide-react";
 
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function DashboardOverviewPage() {
-  const userId = await requireUserId();
-
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { currency: true },
-  });
+  const user = await requireUser();
+  const userId = user.id;
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
@@ -58,19 +54,21 @@ export default async function DashboardOverviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
+        <h2 className="text-3xl font-bold tracking-tight">
+          Welcome <span className="text-gradient">back</span>
+        </h2>
         <p className="text-muted-foreground">Here&apos;s what&apos;s going on across your space.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
           <Link key={stat.label} href={stat.href} className="group block">
-            <Card className="hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl">
+            <Card className="hover:-translate-y-1 hover:shadow-xl">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   {stat.label}
                 </CardTitle>
-                <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
+                <span className="flex size-9 items-center justify-center rounded-lg bg-gradient-brand text-primary-foreground transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
                   <stat.icon className="size-4" />
                 </span>
               </CardHeader>

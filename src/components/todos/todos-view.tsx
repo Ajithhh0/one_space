@@ -9,12 +9,38 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TodoItem } from "@/components/todos/todo-item";
 import { TodoDialog, type TodoDialogTodo } from "@/components/todos/todo-dialog";
 
-type Todo = TodoDialogTodo & { completed: boolean };
+type Todo = TodoDialogTodo & { completed: boolean; createdAt: Date };
 
-export function TodosView({ todos }: { todos: Todo[] }) {
+function sortTodos(list: Todo[]) {
+  return [...list].sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    const aDue = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+    const bDue = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+    if (aDue !== bDue) return aDue - bDue;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+export function TodosView({ todos: initialTodos }: { todos: Todo[] }) {
+  const [todos, setTodos] = useState(initialTodos);
   const [filter, setFilter] = useState<"all" | "active" | "completed">("active");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<TodoDialogTodo | null>(null);
+
+  function handleSaved(todo: Todo) {
+    setTodos((prev) => {
+      const exists = prev.some((t) => t.id === todo.id);
+      return sortTodos(exists ? prev.map((t) => (t.id === todo.id ? todo : t)) : [todo, ...prev]);
+    });
+  }
+
+  function handleDeleted(id: string) {
+    setTodos((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  function handleToggled(id: string, completed: boolean) {
+    setTodos((prev) => sortTodos(prev.map((t) => (t.id === id ? { ...t, completed } : t))));
+  }
 
   const filtered = useMemo(() => {
     if (filter === "active") return todos.filter((t) => !t.completed);
@@ -64,13 +90,20 @@ export function TodosView({ todos }: { todos: Todo[] }) {
                   setEditing(t);
                   setDialogOpen(true);
                 }}
+                onDeleted={handleDeleted}
+                onToggled={handleToggled}
               />
             ))}
           </AnimatePresence>
         </div>
       )}
 
-      <TodoDialog open={dialogOpen} onOpenChange={setDialogOpen} todo={editing} />
+      <TodoDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        todo={editing}
+        onSaved={handleSaved}
+      />
     </div>
   );
 }

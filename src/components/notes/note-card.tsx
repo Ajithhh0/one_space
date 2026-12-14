@@ -15,9 +15,13 @@ import type { NoteDialogNote } from "@/components/notes/note-dialog";
 export function NoteCard({
   note,
   onEdit,
+  onDeleted,
+  onToggled,
 }: {
   note: NoteDialogNote & { updatedAt: Date };
   onEdit: (note: NoteDialogNote) => void;
+  onDeleted: (id: string) => void;
+  onToggled: (id: string, pinned: boolean) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -45,8 +49,10 @@ export function NoteCard({
         <button
           type="button"
           onClick={async () => {
-            await togglePinNote(note.id, !note.pinned);
-            toast.success(note.pinned ? "Unpinned" : "Pinned");
+            const next = !note.pinned;
+            await togglePinNote(note.id, next);
+            onToggled(note.id, next);
+            toast.success(next ? "Pinned" : "Unpinned");
           }}
           className="shrink-0 text-muted-foreground hover:text-primary"
           aria-label={note.pinned ? "Unpin" : "Pin"}
@@ -97,6 +103,7 @@ export function NoteCard({
         onConfirm={async () => {
           await deleteNote(note.id);
           toast.success("Note deleted");
+          onDeleted(note.id);
         }}
       />
     </motion.div>

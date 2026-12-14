@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
@@ -8,14 +7,11 @@ import { requireUserId } from "@/lib/session";
 import { isNotFoundError } from "@/lib/prisma-errors";
 import { groceryItemSchema, groceryListSchema } from "@/lib/validations/grocery";
 
-const PATH = "/dashboard/grocery";
-
 export async function createGroceryList(name: string) {
   const userId = await requireUserId();
   const data = groceryListSchema.parse({ name });
 
   const list = await prisma.groceryList.create({ data: { ...data, userId } });
-  revalidatePath(PATH);
   return { id: list.id, name: list.name };
 }
 
@@ -25,7 +21,6 @@ export async function renameGroceryList(id: string, name: string) {
 
   try {
     const list = await prisma.groceryList.update({ where: { id, userId }, data });
-    revalidatePath(PATH);
     return { id: list.id, name: list.name };
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("List not found");
@@ -37,7 +32,6 @@ export async function deleteGroceryList(id: string) {
   const userId = await requireUserId();
   try {
     await prisma.groceryList.delete({ where: { id, userId } });
-    revalidatePath(PATH);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("List not found");
     throw err;
@@ -54,7 +48,6 @@ export async function addGroceryItem(listId: string, input: { name: string; quan
   if (!list) throw new Error("List not found");
 
   const item = await prisma.groceryItem.create({ data: { ...data, groceryListId: listId } });
-  revalidatePath(PATH);
   return item;
 }
 
@@ -64,7 +57,6 @@ export async function toggleGroceryItem(id: string, checked: boolean) {
 
   try {
     await prisma.groceryItem.update({ where: { id, list: { userId } }, data: { checked: data } });
-    revalidatePath(PATH);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("Item not found");
     throw err;
@@ -75,7 +67,6 @@ export async function deleteGroceryItem(id: string) {
   const userId = await requireUserId();
   try {
     await prisma.groceryItem.delete({ where: { id, list: { userId } } });
-    revalidatePath(PATH);
   } catch (err) {
     if (isNotFoundError(err)) throw new Error("Item not found");
     throw err;
@@ -87,5 +78,4 @@ export async function clearCheckedItems(listId: string) {
   await prisma.groceryItem.deleteMany({
     where: { groceryListId: listId, checked: true, list: { userId } },
   });
-  revalidatePath(PATH);
 }

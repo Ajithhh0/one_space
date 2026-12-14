@@ -39,7 +39,15 @@ export type TodoDialogTodo = {
   dueDate: Date | null;
 };
 
-function TodoForm({ todo, onDone }: { todo: TodoDialogTodo | null; onDone: () => void }) {
+type SavedTodo = TodoDialogTodo & { completed: boolean; createdAt: Date };
+
+function TodoForm({
+  todo,
+  onSaved,
+}: {
+  todo: TodoDialogTodo | null;
+  onSaved: (todo: SavedTodo) => void;
+}) {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
   const {
     register,
@@ -55,14 +63,17 @@ function TodoForm({ todo, onDone }: { todo: TodoDialogTodo | null; onDone: () =>
 
   async function onSubmit(data: TodoInput) {
     try {
-      if (todo) {
-        await updateTodo(todo.id, data);
-        toast.success("To-do updated");
-      } else {
-        await createTodo(data);
-        toast.success("To-do added");
-      }
-      onDone();
+      const saved = todo ? await updateTodo(todo.id, data) : await createTodo(data);
+      toast.success(todo ? "To-do updated" : "To-do added");
+      onSaved({
+        id: saved.id,
+        completed: saved.completed,
+        createdAt: saved.createdAt,
+        title: data.title,
+        priority: data.priority,
+        notes: data.notes ?? null,
+        dueDate: data.dueDate ?? null,
+      });
     } catch {
       toast.error("Something went wrong. Please try again.");
     }
@@ -157,10 +168,12 @@ export function TodoDialog({
   open,
   onOpenChange,
   todo,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   todo: TodoDialogTodo | null;
+  onSaved: (todo: SavedTodo) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -170,7 +183,14 @@ export function TodoDialog({
         </DialogHeader>
 
         {open && (
-          <TodoForm key={todo?.id ?? "new"} todo={todo} onDone={() => onOpenChange(false)} />
+          <TodoForm
+            key={todo?.id ?? "new"}
+            todo={todo}
+            onSaved={(saved) => {
+              onSaved(saved);
+              onOpenChange(false);
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>

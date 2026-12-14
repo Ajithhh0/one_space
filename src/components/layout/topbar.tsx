@@ -70,6 +70,10 @@ export function Topbar({
         </SheetContent>
       </Sheet>
 
+      <Link href="/dashboard" aria-label="Go to dashboard" className="sm:hidden">
+        <Logo size={24} showText={false} />
+      </Link>
+
       <h1 className="flex-1 truncate text-base font-semibold sm:text-lg">
         {current?.label ?? "Dashboard"}
       </h1>

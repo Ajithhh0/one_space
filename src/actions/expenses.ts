@@ -1,14 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { endOfMonth, isSameMonth, startOfMonth } from "date-fns";
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/session";
 import { isNotFoundError } from "@/lib/prisma-errors";
 import { expenseSchema, type ExpenseInput, type PaymentSource } from "@/lib/validations/expense";
-
-const PATH = "/dashboard/money-tracker";
 
 const include = {
   category: { select: { id: true, name: true } },
@@ -479,7 +476,6 @@ export async function createExpense(input: ExpenseInput) {
       balanceSync: mergeBalanceDeltas(delta, cardBalance, loan.delta, emis),
     };
   });
-  revalidatePath(PATH);
   return { expense: serialize(expense), balanceSync };
 }
 
@@ -527,7 +523,6 @@ export async function updateExpense(id: string, input: ExpenseInput) {
       ),
     };
   });
-  revalidatePath(PATH);
   return { expense: serialize(expense), balanceSync };
 }
 
@@ -545,6 +540,5 @@ export async function deleteExpense(id: string) {
     const revertedEmis = await applyCreditCardEmiEffect(tx, existing, userId, -1);
     return mergeBalanceDeltas(reverted, revertedCardBalance, revertedLoan.delta, revertedEmis);
   });
-  revalidatePath(PATH);
   return balanceSync;
 }

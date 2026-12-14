@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { CreditCard as CreditCardIcon, Pencil, Plus, Trash2 } from "lucide-react";
+import { CreditCard as CreditCardIcon, Info, Pencil, Plus, Trash2, Wifi } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog";
 import { CreditCardDialog } from "@/components/credit-cards/credit-card-dialog";
 import { EmiDialog } from "@/components/credit-cards/emi-dialog";
@@ -30,6 +31,45 @@ export type CreditCardRow = {
   currency: string;
   emis: CreditCardEmiRow[];
 };
+
+// Purely decorative — stands in for a real card face since no actual card
+// number/network is stored. Picked by position so each card keeps a stable
+// color across renders without needing to hash its id.
+const cardFaceGradients = [
+  "from-violet-600 via-fuchsia-600 to-pink-600",
+  "from-blue-600 via-cyan-600 to-teal-500",
+  "from-amber-600 via-orange-600 to-rose-600",
+  "from-emerald-600 via-teal-600 to-cyan-600",
+];
+
+function StatTile({
+  label,
+  tooltip,
+  value,
+}: {
+  label: string;
+  tooltip: string;
+  value: string;
+}) {
+  return (
+    <div className="glass rounded-lg px-3 py-2">
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <span>{label}</span>
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            aria-label={`What is "${label}"?`}
+            className="text-muted-foreground/70 hover:text-foreground"
+          >
+            <Info className="size-3" />
+          </TooltipTrigger>
+          <TooltipContent>{tooltip}</TooltipContent>
+        </Tooltip>
+      </div>
+      <p className="text-sm font-semibold">{value}</p>
+    </div>
+  );
+}
 
 export function CreditCardsView({
   cards,
@@ -98,55 +138,89 @@ export function CreditCardsView({
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map((card) => {
+          {cards.map((card, index) => {
+            const gradient = cardFaceGradients[index % cardFaceGradients.length];
             return (
               <Card key={card.id}>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <CardTitle className="text-base">{card.name}</CardTitle>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Edit card"
-                      onClick={() => {
-                        setEditingCard(card);
-                        setCardDialogOpen(true);
-                      }}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Delete card"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => setDeletingCard(card)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </CardHeader>
                 <CardContent className="space-y-4">
-                  <div>
-                    <p className="text-2xl font-bold tracking-tight">
-                      {card.creditLimit != null
-                        ? `${card.currency} ${card.creditLimit.toFixed(2)}`
-                        : "No limit set"}
+                  <div
+                    className={`relative overflow-hidden rounded-lg bg-gradient-to-br ${gradient} p-4 text-white shadow-lg`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <Wifi className="size-5 rotate-90 text-white/80" />
+                      <div className="-mr-1.5 -mt-1.5 flex items-center gap-0.5">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Edit card"
+                          className="text-white hover:bg-white/15 hover:text-white"
+                          onClick={() => {
+                            setEditingCard(card);
+                            setCardDialogOpen(true);
+                          }}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Delete card"
+                          className="text-white hover:bg-white/15 hover:text-white"
+                          onClick={() => setDeletingCard(card)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                    <p className="mt-5 font-mono text-sm tracking-[0.2em] text-white/70">
+                      •••• •••• •••• ••••
                     </p>
-                    {card.creditLimit != null && (
-                      <p className="mt-1 text-sm text-muted-foreground">credit limit</p>
-                    )}
+                    <p className="mt-3 truncate text-base font-semibold">{card.name}</p>
                   </div>
 
-                  {card.creditLimit != null && card.availableCredit != null && (
+                  {card.creditLimit == null ? (
+                    <p className="text-sm text-muted-foreground">No limit set</p>
+                  ) : (
                     <div className="space-y-2">
-                      <div className="glass rounded-lg px-3 py-2">
-                        <p className="text-sm font-semibold">
-                          {card.currency} {card.availableCredit.toFixed(2)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">available credit</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <StatTile
+                          label="Credit limit"
+                          tooltip="The total amount the bank lets you charge to this card."
+                          value={`${card.currency} ${card.creditLimit.toFixed(2)}`}
+                        />
+                        {card.availableCredit != null && (
+                          <>
+                            <StatTile
+                              label="Available credit"
+                              tooltip="How much credit is left right now — goes down when you log a purchase on this card, goes back up when you log a payment against its bill."
+                              value={`${card.currency} ${card.availableCredit.toFixed(2)}`}
+                            />
+                            <StatTile
+                              label="Used"
+                              tooltip="Credit limit minus available credit — what you currently owe on this card."
+                              value={`${card.currency} ${(card.creditLimit - card.availableCredit).toFixed(2)}`}
+                            />
+                            {(() => {
+                              const activeEmis = card.emis.filter((e) => e.monthsRemaining > 0);
+                              if (activeEmis.length === 0) return null;
+                              const monthlyTotal = activeEmis.reduce(
+                                (sum, e) => sum + e.monthlyAmount,
+                                0,
+                              );
+                              return (
+                                <StatTile
+                                  label="Monthly EMIs"
+                                  tooltip="Total of this month's installments across all EMIs still being paid off on this card."
+                                  value={`${card.currency} ${monthlyTotal.toFixed(2)}`}
+                                />
+                              );
+                            })()}
+                          </>
+                        )}
                       </div>
-                      <Progress value={(card.availableCredit / card.creditLimit) * 100} />
+                      {card.availableCredit != null && (
+                        <Progress value={(card.availableCredit / card.creditLimit) * 100} />
+                      )}
                     </div>
                   )}
 
