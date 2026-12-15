@@ -137,6 +137,7 @@ function ExpenseForm({
   const creditCardId = watch("creditCardId");
   const paidEmiIds = watch("paidEmiIds");
   const currency = watch("currency");
+  const dateValue = watch("date");
   const categoryOptions = categories.filter((c) => c.type === type);
 
   // A category auto-synced to a credit card (e.g. "Card bill: Amex") is how
@@ -404,42 +405,60 @@ function ExpenseForm({
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label>Date</Label>
-        <Controller
-          control={control}
-          name="date"
-          render={({ field }) => (
-            <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
-              <PopoverTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start font-normal",
-                      !field.value && "text-muted-foreground",
-                    )}
-                  />
-                }
-              >
-                <CalendarIcon className="size-4" />
-                {field.value ? format(field.value, "PPP") : "Pick a date"}
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={field.value}
-                  onSelect={(date) => {
-                    if (date) field.onChange(date);
-                    setDatePopoverOpen(false);
-                  }}
-                  autoFocus
+      <div className="grid grid-cols-[1fr_auto] gap-3">
+        <div className="space-y-2">
+          <Label>Date</Label>
+          <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={cn(
+                    "w-full justify-start font-normal",
+                    !dateValue && "text-muted-foreground",
+                  )}
                 />
-              </PopoverContent>
-            </Popover>
-          )}
-        />
+              }
+            >
+              <CalendarIcon className="size-4" />
+              {dateValue ? format(dateValue, "PPP") : "Pick a date"}
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={dateValue}
+                onSelect={(date) => {
+                  if (date) {
+                    // Picking a day keeps the time already set below —
+                    // only the y/m/d changes.
+                    const next = new Date(date);
+                    next.setHours(dateValue.getHours(), dateValue.getMinutes(), 0, 0);
+                    setValue("date", next);
+                  }
+                  setDatePopoverOpen(false);
+                }}
+                autoFocus
+              />
+            </PopoverContent>
+          </Popover>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="time">Time</Label>
+          <Input
+            id="time"
+            type="time"
+            className="w-28"
+            value={format(dateValue, "HH:mm")}
+            onChange={(e) => {
+              const [hours, minutes] = e.target.value.split(":").map(Number);
+              if (Number.isNaN(hours) || Number.isNaN(minutes)) return;
+              const next = new Date(dateValue);
+              next.setHours(hours, minutes, 0, 0);
+              setValue("date", next);
+            }}
+          />
+        </div>
       </div>
 
       <div className="space-y-2">

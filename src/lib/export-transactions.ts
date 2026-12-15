@@ -36,6 +36,7 @@ export function exportTransactionsToExcel(
 
   type Row = {
     Date: string;
+    Time: string;
     Type: string;
     Category: string;
     "Payment method": string;
@@ -50,6 +51,7 @@ export function exportTransactionsToExcel(
     running += t.type === "INCOME" ? t.amount : -t.amount;
     return {
       Date: format(t.date, "yyyy-MM-dd"),
+      Time: format(t.date, "HH:mm"),
       Type: t.type === "INCOME" ? "Income" : "Expense",
       Category: t.category?.name ?? "Uncategorized",
       "Payment method": paymentSourceLabel(t),
@@ -62,6 +64,7 @@ export function exportTransactionsToExcel(
 
   rows.push({
     Date: "",
+    Time: "",
     Type: "",
     Category: "TOTAL BALANCE",
     "Payment method": "",
@@ -74,6 +77,7 @@ export function exportTransactionsToExcel(
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet["!cols"] = [
     { wch: 12 },
+    { wch: 8 },
     { wch: 10 },
     { wch: 18 },
     { wch: 14 },

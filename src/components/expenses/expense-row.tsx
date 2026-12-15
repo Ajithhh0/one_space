@@ -67,9 +67,10 @@ export function ExpenseRow({
             </Badge>
           )}
         </div>
-        {expense.note && (
-          <p className="mt-1 truncate text-sm text-muted-foreground">{expense.note}</p>
-        )}
+        <p className="mt-1 truncate text-sm text-muted-foreground">
+          {format(expense.date, "h:mm a")}
+          {expense.note && ` · ${expense.note}`}
+        </p>
       </div>
 
       <div
